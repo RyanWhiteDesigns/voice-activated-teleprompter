@@ -18,7 +18,7 @@ const initialState: NavBarSliceState = {
   fontSize: 45,
   margin: 150,
   textBrightness: 35,
-  linePosition: 35,
+  linePosition: 45,
 }
 
 export const navbarSlice = createAppSlice({
