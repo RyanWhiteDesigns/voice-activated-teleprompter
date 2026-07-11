@@ -2,10 +2,63 @@ import { type TextElement, tokenize } from "./word-tokenizer"
 import { levenshteinDistance } from "./levenshtein"
 
 const MAX_RECOGNIZED_WORDS = 40
-const MAX_START_AHEAD_WORDS = 8
+const MAX_RECOVERY_START_AHEAD_WORDS = 24
 const MAX_START_BEHIND_WORDS = 2
 
-const normalize = (value: string) => value.toLocaleLowerCase().trim()
+type MatchToken = {
+  value: string
+  index: number
+}
+
+const normalizeText = (value: string) =>
+  value
+    .toLocaleLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\bwon'?t\b/g, "will not")
+    .replace(/\bshan'?t\b/g, "shall not")
+    .replace(/\bcan(?:not|'?t)\b/g, "can not")
+    .replace(/\b([a-z]+)n'?t\b/g, "$1 not")
+
+const canonicalWords = (value: string) =>
+  tokenize(normalizeText(value))
+    .filter(element => element.type === "TOKEN")
+    .map(element => element.value)
+
+const canonicalReferenceTokens = (elements: TextElement[]) => {
+  const tokens: MatchToken[] = []
+
+  for (let position = 0; position < elements.length; position += 1) {
+    const element = elements[position]
+
+    if (element.type !== "TOKEN") {
+      continue
+    }
+
+    const delimiter = elements[position + 1]
+    const contractionEnding = elements[position + 2]
+    const isContraction =
+      delimiter?.type === "DELIMITER" &&
+      /^[’']$/.test(delimiter.value) &&
+      contractionEnding?.type === "TOKEN"
+
+    if (isContraction) {
+      const words = canonicalWords(
+        `${element.value}'${contractionEnding.value}`,
+      )
+      words.forEach(value =>
+        tokens.push({ value, index: contractionEnding.index }),
+      )
+      position += 2
+      continue
+    }
+
+    canonicalWords(element.value).forEach(value =>
+      tokens.push({ value, index: element.index }),
+    )
+  }
+
+  return tokens
+}
 
 const similarity = (left: string, right: string) => {
   const longestLength = Math.max(left.length, right.length)
@@ -19,8 +72,9 @@ const similarity = (left: string, right: string) => {
 
 const minimumSimilarity = (recognizedWordCount: number) => {
   if (recognizedWordCount === 1) return 1
-  if (recognizedWordCount === 2) return 0.82
-  return 0.68
+  if (recognizedWordCount === 2) return 0.8
+  if (recognizedWordCount === 3) return 0.74
+  return 0.66
 }
 
 // Match only near the current reading position. A low-confidence result is
@@ -30,16 +84,13 @@ export const computeSpeechRecognitionTokenIndex = (
   reference: TextElement[],
   lastRecognizedTokenIndex: number,
 ): number | null => {
-  const recognizedWords = tokenize(recognized)
-    .filter(element => element.type === "TOKEN")
-    .slice(-MAX_RECOGNIZED_WORDS)
-    .map(element => normalize(element.value))
+  const recognizedWords = canonicalWords(recognized).slice(-MAX_RECOGNIZED_WORDS)
 
   if (recognizedWords.length === 0) {
     return null
   }
 
-  const referenceTokens = reference.filter(element => element.type === "TOKEN")
+  const referenceTokens = canonicalReferenceTokens(reference)
 
   if (referenceTokens.length === 0) {
     return null
@@ -50,9 +101,11 @@ export const computeSpeechRecognitionTokenIndex = (
     0,
   )
   const allowedStartAhead =
-    recognizedWords.length <= 2
-      ? Math.min(recognizedWords.length + 1, MAX_START_AHEAD_WORDS)
-      : MAX_START_AHEAD_WORDS
+    recognizedWords.length === 1
+      ? 2
+      : recognizedWords.length === 2
+        ? 6
+        : MAX_RECOVERY_START_AHEAD_WORDS
   const firstStart = Math.max(anchorPosition - MAX_START_BEHIND_WORDS, 0)
   const lastStart = Math.min(
     anchorPosition + allowedStartAhead,
@@ -76,7 +129,7 @@ export const computeSpeechRecognitionTokenIndex = (
       }
 
       const candidateString = candidateTokens
-        .map(token => normalize(token.value))
+        .map(token => token.value)
         .join(" ")
       const score = similarity(comparisonString, candidateString)
       const endIndex = candidateTokens[candidateTokens.length - 1].index
