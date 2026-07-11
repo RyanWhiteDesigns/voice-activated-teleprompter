@@ -1,67 +1,102 @@
 import { type TextElement, tokenize } from "./word-tokenizer"
 import { levenshteinDistance } from "./levenshtein"
 
-// This is the "secret sauce" of this whole project: a robust algorithm to match
-// the reference text and the speech recognized text using the levenshtein distance.
+const MAX_RECOGNIZED_WORDS = 40
+const MAX_START_AHEAD_WORDS = 8
+const MAX_START_BEHIND_WORDS = 2
+
+const normalize = (value: string) => value.toLocaleLowerCase().trim()
+
+const similarity = (left: string, right: string) => {
+  const longestLength = Math.max(left.length, right.length)
+
+  if (longestLength === 0) {
+    return 1
+  }
+
+  return 1 - levenshteinDistance(left, right) / longestLength
+}
+
+const minimumSimilarity = (recognizedWordCount: number) => {
+  if (recognizedWordCount === 1) return 1
+  if (recognizedWordCount === 2) return 0.82
+  return 0.68
+}
+
+// Match only near the current reading position. A low-confidence result is
+// intentionally ignored so off-script speech cannot move the teleprompter.
 export const computeSpeechRecognitionTokenIndex = (
   recognized: string,
   reference: TextElement[],
   lastRecognizedTokenIndex: number,
-) => {
-  // Tokenize the recognized input:
-  const recognized_tokens = tokenize(recognized).filter(
-    element => element.type === "TOKEN",
-  )
-
-  // Convert the tokens back to a string:
-  const comparison_string = recognized_tokens
-    .reduce(
-      (accumulator, currentToken) => accumulator + " " + currentToken.value,
-      "",
-    )
-    .replace(/\s+/, " ")
-    .trim()
-
-  if (lastRecognizedTokenIndex < 0) {
-    lastRecognizedTokenIndex = 0
-  }
-
-  // Now, let's pick the next few tokens from the reference text starting at the last recognized token index.
-  // To simplify, we'll pluck recognized_tokens.length * 2 + 10, and we'll filter out the delimiters:
-  const reference_tokens = reference
-    .slice(
-      lastRecognizedTokenIndex,
-      lastRecognizedTokenIndex + recognized_tokens.length * 2 + 10,
-    )
+): number | null => {
+  const recognizedWords = tokenize(recognized)
     .filter(element => element.type === "TOKEN")
+    .slice(-MAX_RECOGNIZED_WORDS)
+    .map(element => normalize(element.value))
 
-  // Now, compute the levenshtein distances between the comparison string
-  // and each possible substring created from the reference tokens:
-  const distances: number[] = []
-
-  let i = 0
-
-  while (++i <= reference_tokens.length) {
-    const reference_substring = reference_tokens
-      .slice(0, i)
-      .reduce(
-        (accumulator, currentToken) => accumulator + " " + currentToken.value,
-        "",
-      )
-      .replace(/\s+/, " ")
-      .trim()
-    distances.push(levenshteinDistance(comparison_string, reference_substring))
+  if (recognizedWords.length === 0) {
+    return null
   }
 
-  // Find the index of the minimum distance:
-  const index = distances.indexOf(Math.min(...distances))
+  const referenceTokens = reference.filter(element => element.type === "TOKEN")
 
-  // Trace that back to the token object:
-  const token = reference_tokens[index]
-
-  if (token) {
-    return token.index
+  if (referenceTokens.length === 0) {
+    return null
   }
 
-  return lastRecognizedTokenIndex
+  const anchorPosition = Math.max(
+    referenceTokens.findIndex(token => token.index >= lastRecognizedTokenIndex),
+    0,
+  )
+  const allowedStartAhead =
+    recognizedWords.length <= 2
+      ? Math.min(recognizedWords.length + 1, MAX_START_AHEAD_WORDS)
+      : MAX_START_AHEAD_WORDS
+  const firstStart = Math.max(anchorPosition - MAX_START_BEHIND_WORDS, 0)
+  const lastStart = Math.min(
+    anchorPosition + allowedStartAhead,
+    referenceTokens.length - 1,
+  )
+  const comparisonString = recognizedWords.join(" ")
+  const minimumCandidateLength = Math.max(recognizedWords.length - 2, 1)
+  const maximumCandidateLength = recognizedWords.length + 2
+  let bestMatch: { score: number; endIndex: number; start: number } | null = null
+
+  for (let start = firstStart; start <= lastStart; start += 1) {
+    for (
+      let length = minimumCandidateLength;
+      length <= maximumCandidateLength;
+      length += 1
+    ) {
+      const candidateTokens = referenceTokens.slice(start, start + length)
+
+      if (candidateTokens.length !== length) {
+        break
+      }
+
+      const candidateString = candidateTokens
+        .map(token => normalize(token.value))
+        .join(" ")
+      const score = similarity(comparisonString, candidateString)
+      const endIndex = candidateTokens[candidateTokens.length - 1].index
+
+      if (
+        bestMatch === null ||
+        score > bestMatch.score ||
+        (score === bestMatch.score && start < bestMatch.start)
+      ) {
+        bestMatch = { score, endIndex, start }
+      }
+    }
+  }
+
+  if (
+    bestMatch === null ||
+    bestMatch.score < minimumSimilarity(recognizedWords.length)
+  ) {
+    return null
+  }
+
+  return bestMatch.endIndex
 }

@@ -16,7 +16,7 @@ If GitHub Pages is enabled for this repository, the app will be published at:
 
 | Key | Action |
 |-----|--------|
-| `Space` | Start/stop the teleprompter |
+| `Space` | Start the teleprompter, or pause/resume voice tracking while running |
 | `Escape` | Stop the teleprompter |
 | `Arrow Up` | Jump back 15 words |
 | `Arrow Down` | Jump forward 15 words |

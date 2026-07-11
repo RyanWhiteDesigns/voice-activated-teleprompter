@@ -131,7 +131,7 @@ export const NavBar = () => {
           ) : null}
 
           <div className="buttons navbar-item">
-            {status !== "started" ? (
+            {status === "stopped" || status === "editing" ? (
               <>
                 <button
                   className={`button ${status === "editing" ? "editing" : ""}`}

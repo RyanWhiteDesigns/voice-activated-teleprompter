@@ -1,5 +1,5 @@
 import type { AppThunk } from "./store"
-import { start, stop } from "../features/navbar/navbarSlice"
+import { pause, start, stop } from "../features/navbar/navbarSlice"
 import {
   setFinalTranscriptIndex,
   setInterimTranscriptIndex,
@@ -17,6 +17,10 @@ export const startTeleprompter = (): AppThunk => (dispatch, getState) => {
 
   speechRecognizer.onresult(
     (final_transcript: string, interim_transcript: string) => {
+      if (getState().navbar.status !== "started") {
+        return
+      }
+
       const {
         textElements,
         finalTranscriptIndex: lastFinalTranscriptIndex,
@@ -28,12 +32,14 @@ export const startTeleprompter = (): AppThunk => (dispatch, getState) => {
           textElements,
           Math.max(lastFinalTranscriptIndex, 0),
         )
-        const finalTranscriptIndex = clampBackwardJumpToPreviousSentence(
-          textElements,
-          lastFinalTranscriptIndex,
-          matchedFinalTranscriptIndex,
-        )
-        dispatch(setFinalTranscriptIndex(finalTranscriptIndex))
+        if (matchedFinalTranscriptIndex !== null) {
+          const finalTranscriptIndex = clampBackwardJumpToPreviousSentence(
+            textElements,
+            lastFinalTranscriptIndex,
+            matchedFinalTranscriptIndex,
+          )
+          dispatch(setFinalTranscriptIndex(finalTranscriptIndex))
+        }
       }
 
       if (interim_transcript !== "") {
@@ -42,16 +48,33 @@ export const startTeleprompter = (): AppThunk => (dispatch, getState) => {
           textElements,
           Math.max(lastFinalTranscriptIndex, 0),
         )
-        const interimTranscriptIndex = clampBackwardJumpToPreviousSentence(
-          textElements,
-          lastFinalTranscriptIndex,
-          matchedInterimTranscriptIndex,
-        )
-        dispatch(setInterimTranscriptIndex(interimTranscriptIndex))
+        if (matchedInterimTranscriptIndex !== null) {
+          const interimTranscriptIndex = clampBackwardJumpToPreviousSentence(
+            textElements,
+            lastFinalTranscriptIndex,
+            matchedInterimTranscriptIndex,
+          )
+          dispatch(setInterimTranscriptIndex(interimTranscriptIndex))
+        }
       }
     },
   )
 
+  speechRecognizer.start()
+}
+
+export const pauseTeleprompter = (): AppThunk => dispatch => {
+  dispatch(pause())
+  speechRecognizer?.pause()
+}
+
+export const resumeTeleprompter = (): AppThunk => dispatch => {
+  if (speechRecognizer === null) {
+    dispatch(startTeleprompter())
+    return
+  }
+
+  dispatch(start())
   speechRecognizer.start()
 }
 

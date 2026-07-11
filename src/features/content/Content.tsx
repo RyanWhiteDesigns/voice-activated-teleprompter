@@ -24,7 +24,12 @@ import {
   selectInterimTranscriptIndex,
 } from "./contentSlice"
 
-import { startTeleprompter, stopTeleprompter } from "../../app/thunks"
+import {
+  pauseTeleprompter,
+  resumeTeleprompter,
+  startTeleprompter,
+  stopTeleprompter,
+} from "../../app/thunks"
 import {
   findParagraphStart,
   findNextParagraphStart,
@@ -127,7 +132,9 @@ export const Content = () => {
         if (status === "stopped") {
           dispatch(startTeleprompter())
         } else if (status === "started") {
-          dispatch(stopTeleprompter())
+          dispatch(pauseTeleprompter())
+        } else if (status === "paused") {
+          dispatch(resumeTeleprompter())
         }
       } else if (event.code === "ArrowUp") {
         event.preventDefault()
@@ -182,6 +189,12 @@ export const Content = () => {
 
   return (
     <main className="content-area">
+      {status === "paused" ? (
+        <div className="pause-indicator" role="status" aria-live="polite">
+          <strong>Voice tracking paused</strong>
+          <span>Press Space to resume</span>
+        </div>
+      ) : null}
       {status === "editing" ? (
         <textarea
           className="content"

@@ -2,7 +2,7 @@ import type { PayloadAction } from "@reduxjs/toolkit"
 import { createAppSlice } from "../../app/createAppSlice"
 
 export interface NavBarSliceState {
-  status: "editing" | "started" | "stopped"
+  status: "editing" | "started" | "paused" | "stopped"
   horizontallyFlipped: boolean
   verticallyFlipped: boolean
   fontSize: number
@@ -31,6 +31,10 @@ export const navbarSlice = createAppSlice({
 
     start: create.reducer(state => {
       state.status = "started"
+    }),
+
+    pause: create.reducer(state => {
+      state.status = "paused"
     }),
 
     stop: create.reducer(state => {
@@ -78,6 +82,7 @@ export const navbarSlice = createAppSlice({
 export const {
   toggleEdit,
   start,
+  pause,
   stop,
   flipHorizontally,
   flipVertically,

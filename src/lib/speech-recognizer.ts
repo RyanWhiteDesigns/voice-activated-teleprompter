@@ -44,12 +44,31 @@ export default class SpeechRecognizer {
 
   start(): void {
     this.shouldListen = true
-    this.recognizer.start()
+
+    try {
+      this.recognizer.start()
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "InvalidStateError")) {
+        throw error
+      }
+    }
+  }
+
+  pause(): void {
+    this.shouldListen = false
+    this.recognizer.abort()
   }
 
   stop(): void {
     this.shouldListen = false
-    this.recognizer.stop()
+
+    try {
+      this.recognizer.stop()
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "InvalidStateError")) {
+        throw error
+      }
+    }
   }
 
   onresult(subscriber: SubscriberFunction): void {

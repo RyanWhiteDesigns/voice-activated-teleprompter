@@ -51,6 +51,7 @@ body {
 
 .content-area {
   height: 100%;
+  position: relative;
 }
 
 /* NavBar styles */
@@ -182,6 +183,35 @@ input[type="range"] {
 }
 
 /* Content styles */
+
+.pause-indicator {
+  position: absolute;
+  z-index: 10;
+  top: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.65rem 1rem;
+  border: 2px solid $yellow;
+  border-radius: 0.5rem;
+  background: $yellow;
+  color: $black;
+  box-shadow:
+    0 0.25rem 1.25rem rgba(0, 0, 0, 0.55),
+    0 0 1rem rgba(255, 221, 87, 0.2);
+  font-size: 0.95rem;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pause-indicator span {
+  color: rgba(0, 0, 0, 0.7);
+  font-size: 0.78rem;
+}
 
 .content {
   overflow: auto;
