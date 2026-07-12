@@ -98,6 +98,24 @@ body {
   color: $grey;
 }
 
+.mode-switch {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.mode-switch .button {
+  height: 2rem;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.mode-switch .button.is-selected {
+  border-color: $grey;
+  background: $grey-darker;
+  color: $grey-lighter;
+}
+
 .fa-play {
   color: $green;
 }
@@ -243,4 +261,45 @@ div.content {
 
 .content > span:hover {
   color: $red !important;
+}
+
+.outline-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.outline-item {
+  display: grid;
+  grid-template-columns: 0.8em minmax(0, 1fr);
+  gap: 0.35em;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  line-height: 1.25;
+  text-align: left;
+  transition:
+    color 160ms ease,
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.outline-item:not(.is-active) {
+  opacity: 0.6;
+}
+
+.outline-item.is-active {
+  opacity: 1;
+}
+
+.outline-item:hover {
+  color: $grey-lighter !important;
+  opacity: 0.9;
+}
+
+.outline-bullet {
+  text-align: center;
 }

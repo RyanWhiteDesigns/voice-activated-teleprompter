@@ -3,6 +3,7 @@ import { createAppSlice } from "../../app/createAppSlice"
 
 export interface NavBarSliceState {
   status: "editing" | "started" | "paused" | "stopped"
+  mode: "voice" | "outline"
   horizontallyFlipped: boolean
   verticallyFlipped: boolean
   fontSize: number
@@ -13,6 +14,7 @@ export interface NavBarSliceState {
 
 const initialState: NavBarSliceState = {
   status: "stopped",
+  mode: "voice",
   horizontallyFlipped: false,
   verticallyFlipped: false,
   fontSize: 45,
@@ -25,6 +27,13 @@ export const navbarSlice = createAppSlice({
   name: "navbar",
   initialState,
   reducers: create => ({
+    setMode: create.reducer(
+      (state, action: PayloadAction<"voice" | "outline">) => {
+        state.mode = action.payload
+        state.status = "stopped"
+      },
+    ),
+
     toggleEdit: create.reducer(state => {
       state.status = state.status === "editing" ? "stopped" : "editing"
     }),
@@ -70,6 +79,7 @@ export const navbarSlice = createAppSlice({
 
   selectors: {
     selectStatus: state => state.status,
+    selectMode: state => state.mode,
     selectFontSize: state => state.fontSize,
     selectMargin: state => state.margin,
     selectHorizontallyFlipped: state => state.horizontallyFlipped,
@@ -80,6 +90,7 @@ export const navbarSlice = createAppSlice({
 })
 
 export const {
+  setMode,
   toggleEdit,
   start,
   pause,
@@ -94,6 +105,7 @@ export const {
 
 export const {
   selectStatus,
+  selectMode,
   selectFontSize,
   selectMargin,
   selectHorizontallyFlipped,

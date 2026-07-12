@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 import { escape } from "html-escaper"
 import { useAppDispatch, useAppSelector } from "../../app/hooks"
 import {
@@ -15,6 +15,7 @@ import {
   selectMargin,
   selectTextBrightness,
   selectLinePosition,
+  selectMode,
 } from "../navbar/navbarSlice"
 
 import {
@@ -22,7 +23,11 @@ import {
   selectTextElements,
   selectFinalTranscriptIndex,
   selectInterimTranscriptIndex,
+  selectRawOutline,
+  selectOutlineItems,
+  selectActiveOutlineIndex,
 } from "./contentSlice"
+import { setActiveOutlineIndex, setOutline } from "./contentSlice"
 
 import {
   pauseTeleprompter,
@@ -43,6 +48,7 @@ export const Content = () => {
   const dispatch = useAppDispatch()
 
   const status = useAppSelector(selectStatus)
+  const mode = useAppSelector(selectMode)
   const fontSize = useAppSelector(selectFontSize)
   const margin = useAppSelector(selectMargin)
   const textBrightness = useAppSelector(selectTextBrightness)
@@ -53,6 +59,9 @@ export const Content = () => {
   const textElements = useAppSelector(selectTextElements)
   const finalTranscriptIndex = useAppSelector(selectFinalTranscriptIndex)
   const interimTranscriptIndex = useAppSelector(selectInterimTranscriptIndex)
+  const rawOutline = useAppSelector(selectRawOutline)
+  const outlineItems = useAppSelector(selectOutlineItems)
+  const activeOutlineIndex = useAppSelector(selectActiveOutlineIndex)
 
   const style = {
     fontSize: `${fontSize}px`,
@@ -70,15 +79,34 @@ export const Content = () => {
   )} ${Math.max(Math.round(unreadShade * 0.25), 20)})`
 
   const containerRef = useRef<null | HTMLDivElement>(null)
-  const activeLineRef = useRef<null | HTMLSpanElement>(null)
+  const activeVoiceLineRef = useRef<null | HTMLSpanElement>(null)
+  const activeOutlineLineRef = useRef<null | HTMLButtonElement>(null)
   const topSpacerRef = useRef<null | HTMLDivElement>(null)
   const bottomSpacerRef = useRef<null | HTMLDivElement>(null)
-  const syncTranscriptPosition = (nextIndex: number) => {
-    dispatch(setFinalTranscriptIndex(nextIndex))
-    dispatch(setInterimTranscriptIndex(nextIndex))
-  }
+  const syncTranscriptPosition = useCallback(
+    (nextIndex: number) => {
+      dispatch(setFinalTranscriptIndex(nextIndex))
+      dispatch(setInterimTranscriptIndex(nextIndex))
+    },
+    [dispatch],
+  )
 
   useEffect(() => {
+    if (mode === "outline") {
+      if (!containerRef.current || !activeOutlineLineRef.current) return
+
+      const targetOffset =
+        (containerRef.current.clientHeight * linePosition) / 100
+      const activeCenter =
+        activeOutlineLineRef.current.offsetTop +
+        activeOutlineLineRef.current.offsetHeight / 2
+      containerRef.current.scrollTo({
+        top: Math.max(activeCenter - targetOffset, 0),
+        behavior: "smooth",
+      })
+      return
+    }
+
     if (!containerRef.current) {
       return
     }
@@ -86,9 +114,9 @@ export const Content = () => {
     const targetOffset =
       (containerRef.current.clientHeight * linePosition) / 100
 
-    if (activeLineRef.current) {
+    if (activeVoiceLineRef.current) {
       containerRef.current.scrollTo({
-        top: Math.max(activeLineRef.current.offsetTop - targetOffset, 0),
+        top: Math.max(activeVoiceLineRef.current.offsetTop - targetOffset, 0),
         behavior: "auto",
       })
       return
@@ -98,7 +126,13 @@ export const Content = () => {
       top: 0,
       behavior: "auto",
     })
-  }, [interimTranscriptIndex, finalTranscriptIndex, linePosition])
+  }, [
+    mode,
+    activeOutlineIndex,
+    interimTranscriptIndex,
+    finalTranscriptIndex,
+    linePosition,
+  ])
 
   useLayoutEffect(() => {
     if (
@@ -116,11 +150,46 @@ export const Content = () => {
       containerHeight - targetOffset,
       0,
     )}px`
-  }, [linePosition, textElements.length, fontSize, margin])
+  }, [
+    linePosition,
+    textElements.length,
+    outlineItems.length,
+    fontSize,
+    margin,
+  ])
 
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
       if (status === "editing") return
+
+      if (mode === "outline") {
+        if (event.code === "Escape") {
+          event.preventDefault()
+          dispatch(stopTeleprompter())
+        } else if (
+          event.code === "Space" ||
+          event.code === "ArrowDown" ||
+          event.code === "ArrowRight"
+        ) {
+          event.preventDefault()
+          if (status === "stopped" && event.code === "Space") {
+            dispatch(startTeleprompter())
+          } else {
+            dispatch(
+              setActiveOutlineIndex(
+                Math.min(activeOutlineIndex + 1, outlineItems.length - 1),
+              ),
+            )
+          }
+        } else if (
+          event.code === "ArrowUp" ||
+          event.code === "ArrowLeft"
+        ) {
+          event.preventDefault()
+          dispatch(setActiveOutlineIndex(Math.max(activeOutlineIndex - 1, 0)))
+        }
+        return
+      }
 
       const maxIndex = textElements.length - 1
 
@@ -185,11 +254,21 @@ export const Content = () => {
     return () => {
       window.removeEventListener("keydown", handleKeyPress)
     }
-  })
+  }, [
+    activeOutlineIndex,
+    dispatch,
+    finalTranscriptIndex,
+    interimTranscriptIndex,
+    mode,
+    outlineItems.length,
+    status,
+    syncTranscriptPosition,
+    textElements,
+  ])
 
   return (
     <main className="content-area">
-      {status === "paused" ? (
+      {mode === "voice" && status === "paused" ? (
         <div className="pause-indicator" role="status" aria-live="polite">
           <strong>Voice tracking paused</strong>
           <span>Press Space to resume</span>
@@ -199,8 +278,19 @@ export const Content = () => {
         <textarea
           className="content"
           style={style}
-          value={rawText}
-          onChange={e => dispatch(setContent(e.target.value || ""))}
+          value={mode === "outline" ? rawOutline : rawText}
+          placeholder={
+            mode === "outline"
+              ? "- Main point\n  - Supporting sub-point\n- Next main point"
+              : undefined
+          }
+          onChange={e =>
+            dispatch(
+              mode === "outline"
+                ? setOutline(e.target.value || "")
+                : setContent(e.target.value || ""),
+            )
+          }
         />
       ) : (
         <div
@@ -216,7 +306,40 @@ export const Content = () => {
             ref={topSpacerRef}
             style={{ height: 0, flexShrink: 0 }}
           />
-          {textElements.map((textElement, index) => {
+          {mode === "outline" ? (
+            <div className="outline-list" role="list" aria-label="Outline">
+              {outlineItems.map((item, index) => (
+                <button
+                  key={item.id}
+                  ref={
+                    index === activeOutlineIndex
+                      ? activeOutlineLineRef
+                      : undefined
+                  }
+                  type="button"
+                  role="listitem"
+                  className={`outline-item ${
+                    index === activeOutlineIndex ? "is-active" : ""
+                  } ${index < activeOutlineIndex ? "is-complete" : ""}`}
+                  style={{
+                    paddingLeft: `${item.level * 1.4}em`,
+                    color:
+                      index === activeOutlineIndex
+                        ? unreadColor
+                        : index < activeOutlineIndex
+                          ? finalColor
+                          : `rgb(${Math.max(Math.round(unreadShade * 0.72), 35)} ${Math.max(Math.round(unreadShade * 0.72), 35)} ${Math.max(Math.round(unreadShade * 0.72), 35)})`,
+                  }}
+                  onClick={() => dispatch(setActiveOutlineIndex(index))}
+                >
+                  <span className="outline-bullet" aria-hidden="true">
+                    {item.level === 0 ? "•" : "◦"}
+                  </span>
+                  <span>{item.text}</span>
+                </button>
+              ))}
+            </div>
+          ) : textElements.map((textElement, index) => {
             const isFinal =
               finalTranscriptIndex >= 0 &&
               textElement.index <= finalTranscriptIndex + 1
@@ -231,7 +354,8 @@ export const Content = () => {
                 textElements.length - 1,
               ),
             )
-            const itemProps = index === activeIndex ? { ref: activeLineRef } : {}
+            const itemProps =
+              index === activeIndex ? { ref: activeVoiceLineRef } : {}
 
             return (
               <span

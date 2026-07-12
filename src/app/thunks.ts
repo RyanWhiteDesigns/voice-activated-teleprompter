@@ -13,6 +13,10 @@ let speechRecognizer: SpeechRecognizer | null = null
 export const startTeleprompter = (): AppThunk => (dispatch, getState) => {
   dispatch(start())
 
+  if (getState().navbar.mode === "outline") {
+    return
+  }
+
   speechRecognizer = new SpeechRecognizer()
 
   speechRecognizer.onresult(

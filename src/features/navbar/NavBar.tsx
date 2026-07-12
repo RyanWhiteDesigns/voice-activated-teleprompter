@@ -9,7 +9,9 @@ import {
   setMargin,
   setTextBrightness,
   setLinePosition,
+  setMode,
   selectStatus,
+  selectMode,
   selectHorizontallyFlipped,
   selectVerticallyFlipped,
   selectFontSize,
@@ -18,12 +20,16 @@ import {
   selectLinePosition,
 } from "./navbarSlice"
 
-import { resetTranscriptionIndices } from "../content/contentSlice"
+import {
+  resetOutlineIndex,
+  resetTranscriptionIndices,
+} from "../content/contentSlice"
 
 export const NavBar = () => {
   const dispatch = useAppDispatch()
 
   const status = useAppSelector(selectStatus)
+  const mode = useAppSelector(selectMode)
   const fontSize = useAppSelector(selectFontSize)
   const margin = useAppSelector(selectMargin)
   const textBrightness = useAppSelector(selectTextBrightness)
@@ -66,13 +72,29 @@ export const NavBar = () => {
     >
       <div className="navbar-brand">
         <div className="navbar-item">
-          <div className="title has-text-grey">Voice-Activated Teleprompter</div>
+          <div className="title has-text-grey">Teleprompter</div>
         </div>
       </div>
       <div className="navbar-menu is-active">
         <div className="navbar-end">
           {status === "stopped" ? (
             <>
+              <div className="navbar-item mode-switch" role="group" aria-label="Teleprompter mode">
+                <button
+                  className={`button ${mode === "voice" ? "is-selected" : ""}`}
+                  onClick={() => dispatch(setMode("voice"))}
+                  aria-pressed={mode === "voice"}
+                >
+                  Voice
+                </button>
+                <button
+                  className={`button ${mode === "outline" ? "is-selected" : ""}`}
+                  onClick={() => dispatch(setMode("outline"))}
+                  aria-pressed={mode === "outline"}
+                >
+                  Outline
+                </button>
+              </div>
               <div className="navbar-item slider">
                 <span>Font size:</span>
                 <input
@@ -165,7 +187,13 @@ export const NavBar = () => {
                 <button
                   className="button"
                   disabled={status !== "stopped"}
-                  onClick={() => dispatch(resetTranscriptionIndices())}
+                  onClick={() =>
+                    dispatch(
+                      mode === "outline"
+                        ? resetOutlineIndex()
+                        : resetTranscriptionIndices(),
+                    )
+                  }
                   title="Restart from the beginning"
                 >
                   <span className="icon is-small">
