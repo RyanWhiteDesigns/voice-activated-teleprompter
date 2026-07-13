@@ -14,7 +14,7 @@ If GitHub Pages is enabled for this repository, the app will be published at:
 
 ### Outline mode
 
-Choose `Outline`, click Edit, and paste a bulleted outline. Indented bullets are displayed as sub-bullets. Click Play to enter presentation mode, then use `Space`, `Arrow Down`, or `Arrow Right` to advance one item. Use `Arrow Up` or `Arrow Left` to go back. The active item stays at the selected line position.
+Choose `Outline`, click Edit, and paste a bulleted outline. Press `Tab` while editing a bullet to indent it, and `Shift+Tab` to outdent it. Indented bullets are displayed as sub-bullets. Click Play to enter presentation mode, then use `Space`, `Arrow Down`, or `Arrow Right` to advance one item. Use `Arrow Up` or `Arrow Left` to go back. The active item stays at the selected line position.
 
 **Keyboard Shortcuts:** While the teleprompter is running (not in edit mode), the following keyboard shortcuts are available:
 

@@ -43,6 +43,7 @@ import {
   findPreviousParagraphStart,
   findPreviousSentenceStart,
 } from "../../lib/text-navigation"
+import { OutlineEditor } from "./OutlineEditor"
 
 export const Content = () => {
   const dispatch = useAppDispatch()
@@ -275,23 +276,20 @@ export const Content = () => {
         </div>
       ) : null}
       {status === "editing" ? (
-        <textarea
-          className="content"
-          style={style}
-          value={mode === "outline" ? rawOutline : rawText}
-          placeholder={
-            mode === "outline"
-              ? "- Main point\n  - Supporting sub-point\n- Next main point"
-              : undefined
-          }
-          onChange={e =>
-            dispatch(
-              mode === "outline"
-                ? setOutline(e.target.value || "")
-                : setContent(e.target.value || ""),
-            )
-          }
-        />
+        mode === "outline" ? (
+          <OutlineEditor
+            style={style}
+            value={rawOutline}
+            onChange={value => dispatch(setOutline(value))}
+          />
+        ) : (
+          <textarea
+            className="content"
+            style={style}
+            value={rawText}
+            onChange={e => dispatch(setContent(e.target.value || ""))}
+          />
+        )
       ) : (
         <div
           className="content"
@@ -322,7 +320,7 @@ export const Content = () => {
                     index === activeOutlineIndex ? "is-active" : ""
                   } ${index < activeOutlineIndex ? "is-complete" : ""}`}
                   style={{
-                    paddingLeft: `${item.level * 1.4}em`,
+                    paddingLeft: `${item.level * 1.6}em`,
                     color:
                       index === activeOutlineIndex
                         ? unreadColor
