@@ -42,6 +42,7 @@ body {
 }
 
 .navbar-end {
+  display: flex;
   flex: 1;
   justify-content: flex-end;
   align-items: center;
@@ -91,6 +92,47 @@ body {
   height: 2.2rem !important;
   min-width: 2.2rem !important;
   padding: 0.35rem !important;
+}
+
+.live-adjustments {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.75rem;
+}
+
+.live-adjustment {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.live-adjustment-label {
+  margin-right: 0.15rem;
+  color: $grey-dark;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.live-adjustment-button,
+.live-adjustment-button:focus {
+  width: 1.55rem;
+  min-width: 1.55rem;
+  height: 1.55rem;
+  padding: 0;
+  border-color: $grey-darker;
+  background: $black;
+  color: $grey-dark;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.button.live-adjustment-button:hover {
+  border-color: $grey-dark;
+  background: $black;
+  color: $grey;
 }
 
 .button:hover {

@@ -64,6 +64,16 @@ export const NavBar = () => {
     await toggleFullscreen(false)
   }
 
+  const adjustFontSize = (amount: number) => {
+    dispatch(setFontSize(Math.min(Math.max(fontSize + amount, 10), 200)))
+  }
+
+  const adjustLinePosition = (amount: number) => {
+    dispatch(
+      setLinePosition(Math.min(Math.max(linePosition + amount, 10), 80)),
+    )
+  }
+
   return (
     <nav
       className="navbar is-black has-text-light is-unselectable"
@@ -150,6 +160,57 @@ export const NavBar = () => {
                 />
               </div>
             </>
+          ) : null}
+
+          {status === "started" || status === "paused" ? (
+            <div
+              className="navbar-item live-adjustments"
+              role="group"
+              aria-label="Live teleprompter adjustments"
+            >
+              <div className="live-adjustment">
+                <span className="live-adjustment-label">Text</span>
+                <button
+                  className="button live-adjustment-button"
+                  disabled={fontSize <= 10}
+                  onClick={() => adjustFontSize(-5)}
+                  title="Decrease font size"
+                  aria-label="Decrease font size"
+                >
+                  −
+                </button>
+                <button
+                  className="button live-adjustment-button"
+                  disabled={fontSize >= 200}
+                  onClick={() => adjustFontSize(5)}
+                  title="Increase font size"
+                  aria-label="Increase font size"
+                >
+                  +
+                </button>
+              </div>
+              <div className="live-adjustment">
+                <span className="live-adjustment-label">Line</span>
+                <button
+                  className="button live-adjustment-button"
+                  disabled={linePosition <= 10}
+                  onClick={() => adjustLinePosition(-5)}
+                  title="Move line position up"
+                  aria-label="Move line position up"
+                >
+                  −
+                </button>
+                <button
+                  className="button live-adjustment-button"
+                  disabled={linePosition >= 80}
+                  onClick={() => adjustLinePosition(5)}
+                  title="Move line position down"
+                  aria-label="Move line position down"
+                >
+                  +
+                </button>
+              </div>
+            </div>
           ) : null}
 
           <div className="buttons navbar-item">
