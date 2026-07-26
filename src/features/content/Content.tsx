@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
-import { escape } from "html-escaper"
 import { useAppDispatch, useAppSelector } from "../../app/hooks"
 import {
   setContent,
@@ -44,6 +43,7 @@ import {
   findPreviousSentenceStart,
 } from "../../lib/text-navigation"
 import { OutlineEditor } from "./OutlineEditor"
+import { MarkdownText } from "./MarkdownText"
 
 export const Content = () => {
   const dispatch = useAppDispatch()
@@ -287,6 +287,7 @@ export const Content = () => {
             className="content"
             style={style}
             value={rawText}
+            placeholder={'Click Edit and paste your script here. Use **bold** and *italics* for emphasis.'}
             onChange={e => dispatch(setContent(e.target.value || ""))}
           />
         )
@@ -333,7 +334,9 @@ export const Content = () => {
                   <span className="outline-bullet" aria-hidden="true">
                     {item.level === 0 ? "•" : "◦"}
                   </span>
-                  <span>{item.text}</span>
+                  <span>
+                    <MarkdownText text={item.text} />
+                  </span>
                 </button>
               ))}
             </div>
@@ -377,10 +380,21 @@ export const Content = () => {
                       : unreadColor,
                 }}
                 {...itemProps}
-                dangerouslySetInnerHTML={{
-                  __html: escape(textElement.value).replace(/\n/g, "<br>"),
-                }}
-              />
+              >
+                {textElement.bold ? (
+                  <strong>
+                    {textElement.italic ? (
+                      <em>{textElement.value}</em>
+                    ) : (
+                      textElement.value
+                    )}
+                  </strong>
+                ) : textElement.italic ? (
+                  <em>{textElement.value}</em>
+                ) : (
+                  textElement.value
+                )}
+              </span>
             )
           })}
           <div

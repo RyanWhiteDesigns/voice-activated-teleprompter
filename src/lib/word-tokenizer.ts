@@ -2,6 +2,8 @@ export type TextElement = {
   type: "TOKEN" | "DELIMITER"
   value: string
   index: number
+  bold?: boolean
+  italic?: boolean
 }
 
 export const tokenize = (text: string | null) => {

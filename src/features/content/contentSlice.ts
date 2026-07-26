@@ -1,7 +1,8 @@
 import type { PayloadAction } from "@reduxjs/toolkit"
 import { createAppSlice } from "../../app/createAppSlice"
-import { type TextElement, tokenize } from "../../lib/word-tokenizer"
+import type { TextElement } from "../../lib/word-tokenizer"
 import { type OutlineItem, parseOutline } from "../../lib/outline-parser"
+import { tokenizeSimpleMarkdown } from "../../lib/simple-markdown"
 import { setMode, toggleEdit } from "../navbar/navbarSlice"
 
 export interface ContentSliceState {
@@ -14,21 +15,13 @@ export interface ContentSliceState {
   activeOutlineIndex: number
 }
 
-const initialText = 'Click on the "Edit" button and paste your content here...'
-
 const initialState: ContentSliceState = {
-  rawText: initialText,
-  textElements: tokenize(initialText),
+  rawText: "",
+  textElements: [],
   finalTranscriptIndex: -1,
   interimTranscriptIndex: -1,
-  rawOutline: [
-    "- Add your first main point",
-    "  - Add a supporting sub-point",
-    "- Add your next main point",
-  ].join("\n"),
-  outlineItems: parseOutline(
-    "- Add your first main point\n  - Add a supporting sub-point\n- Add your next main point",
-  ),
+  rawOutline: "",
+  outlineItems: [],
   activeOutlineIndex: 0,
 }
 
@@ -85,7 +78,7 @@ export const contentSlice = createAppSlice({
 
   extraReducers: builder => {
     builder.addCase(toggleEdit, state => {
-      state.textElements = tokenize(state.rawText)
+      state.textElements = tokenizeSimpleMarkdown(state.rawText)
       state.outlineItems = parseOutline(state.rawOutline)
       state.activeOutlineIndex = Math.min(
         state.activeOutlineIndex,
@@ -93,7 +86,7 @@ export const contentSlice = createAppSlice({
       )
     })
     builder.addCase(setMode, state => {
-      state.textElements = tokenize(state.rawText)
+      state.textElements = tokenizeSimpleMarkdown(state.rawText)
       state.outlineItems = parseOutline(state.rawOutline)
     })
   },

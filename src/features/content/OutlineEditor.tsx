@@ -28,6 +28,12 @@ const splitLine = (line: string) => {
 const lineStartIndex = (lines: string[], index: number) =>
   lines.slice(0, index).reduce((total, line) => total + line.length + 1, 0)
 
+const outlinePlaceholder = [
+  "- Add your first main point",
+  "  - Add a supporting sub-point",
+  "- Add your next main point",
+].join("\n")
+
 export const OutlineEditor = ({ value, style, onChange }: OutlineEditorProps) => {
   const lines = value.split("\n")
   const rowRefs = useRef(new Map<number, HTMLTextAreaElement>())
@@ -138,7 +144,9 @@ export const OutlineEditor = ({ value, style, onChange }: OutlineEditorProps) =>
             }}
             className="outline-editor-row"
             aria-label={`Outline bullet ${index + 1}`}
-            placeholder={lines.length === 1 && !text ? "- Main point" : undefined}
+            placeholder={
+              lines.length === 1 && !text ? outlinePlaceholder : undefined
+            }
             rows={1}
             value={text}
             style={{ paddingLeft: `${level * 1.6}em` }}
