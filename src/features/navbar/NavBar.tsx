@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { useAppDispatch, useAppSelector } from "../../app/hooks"
 import { startTeleprompter, stopTeleprompter } from "../../app/thunks"
 
@@ -12,6 +13,10 @@ import {
   setMode,
   selectStatus,
   selectMode,
+  selectSpeechRecognitionPhase,
+  selectSpeechMatchOutcome,
+  selectLastSpeechResultAt,
+  selectSpeechRecognitionError,
   selectHorizontallyFlipped,
   selectVerticallyFlipped,
   selectFontSize,
@@ -30,12 +35,56 @@ export const NavBar = () => {
 
   const status = useAppSelector(selectStatus)
   const mode = useAppSelector(selectMode)
+  const speechRecognitionPhase = useAppSelector(selectSpeechRecognitionPhase)
+  const speechMatchOutcome = useAppSelector(selectSpeechMatchOutcome)
+  const lastSpeechResultAt = useAppSelector(selectLastSpeechResultAt)
+  const speechRecognitionError = useAppSelector(selectSpeechRecognitionError)
   const fontSize = useAppSelector(selectFontSize)
   const margin = useAppSelector(selectMargin)
   const textBrightness = useAppSelector(selectTextBrightness)
   const linePosition = useAppSelector(selectLinePosition)
   const horizontallyFlipped = useAppSelector(selectHorizontallyFlipped)
   const verticallyFlipped = useAppSelector(selectVerticallyFlipped)
+  const [currentTime, setCurrentTime] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (status !== "started" || mode !== "voice") {
+      return
+    }
+
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [mode, status])
+
+  const recentSpeechResult =
+    lastSpeechResultAt !== null && currentTime - lastSpeechResultAt < 3000
+  const recognitionHealth = (() => {
+    if (status === "paused") {
+      return { label: "Paused", tone: "paused" }
+    }
+
+    if (speechRecognitionPhase === "error") {
+      return { label: "Mic error", tone: "error" }
+    }
+
+    if (speechRecognitionPhase === "restarting") {
+      return { label: "Reconnecting", tone: "restarting" }
+    }
+
+    if (speechRecognitionPhase === "starting") {
+      return { label: "Starting", tone: "starting" }
+    }
+
+    if (recentSpeechResult && speechMatchOutcome === "unmatched") {
+      return { label: "Matching", tone: "matching" }
+    }
+
+    if (recentSpeechResult && speechMatchOutcome === "matched") {
+      return { label: "Following", tone: "following" }
+    }
+
+    return { label: "Listening", tone: "listening" }
+  })()
 
   const toggleFullscreen = async (shouldEnter: boolean) => {
     try {
@@ -163,54 +212,71 @@ export const NavBar = () => {
           ) : null}
 
           {status === "started" || status === "paused" ? (
-            <div
-              className="navbar-item live-adjustments"
-              role="group"
-              aria-label="Live teleprompter adjustments"
-            >
-              <div className="live-adjustment">
-                <span className="live-adjustment-label">Text</span>
-                <button
-                  className="button live-adjustment-button"
-                  disabled={fontSize <= 10}
-                  onClick={() => adjustFontSize(-5)}
-                  title="Decrease font size"
-                  aria-label="Decrease font size"
+            <>
+              {mode === "voice" ? (
+                <div
+                  className={`navbar-item recognition-health is-${recognitionHealth.tone}`}
+                  role="status"
+                  aria-live="polite"
+                  title={
+                    speechRecognitionError
+                      ? `Speech recognition: ${speechRecognitionError}`
+                      : `Speech recognition: ${recognitionHealth.label.toLowerCase()}`
+                  }
                 >
-                  −
-                </button>
-                <button
-                  className="button live-adjustment-button"
-                  disabled={fontSize >= 200}
-                  onClick={() => adjustFontSize(5)}
-                  title="Increase font size"
-                  aria-label="Increase font size"
-                >
-                  +
-                </button>
+                  <span className="recognition-health-dot" aria-hidden="true" />
+                  <span>{recognitionHealth.label}</span>
+                </div>
+              ) : null}
+              <div
+                className="navbar-item live-adjustments"
+                role="group"
+                aria-label="Live teleprompter adjustments"
+              >
+                <div className="live-adjustment">
+                  <span className="live-adjustment-label">Text</span>
+                  <button
+                    className="button live-adjustment-button"
+                    disabled={fontSize <= 10}
+                    onClick={() => adjustFontSize(-5)}
+                    title="Decrease font size"
+                    aria-label="Decrease font size"
+                  >
+                    −
+                  </button>
+                  <button
+                    className="button live-adjustment-button"
+                    disabled={fontSize >= 200}
+                    onClick={() => adjustFontSize(5)}
+                    title="Increase font size"
+                    aria-label="Increase font size"
+                  >
+                    +
+                  </button>
+                </div>
+                <div className="live-adjustment">
+                  <span className="live-adjustment-label">Line</span>
+                  <button
+                    className="button live-adjustment-button"
+                    disabled={linePosition <= 10}
+                    onClick={() => adjustLinePosition(-5)}
+                    title="Move line position up"
+                    aria-label="Move line position up"
+                  >
+                    −
+                  </button>
+                  <button
+                    className="button live-adjustment-button"
+                    disabled={linePosition >= 80}
+                    onClick={() => adjustLinePosition(5)}
+                    title="Move line position down"
+                    aria-label="Move line position down"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
-              <div className="live-adjustment">
-                <span className="live-adjustment-label">Line</span>
-                <button
-                  className="button live-adjustment-button"
-                  disabled={linePosition <= 10}
-                  onClick={() => adjustLinePosition(-5)}
-                  title="Move line position up"
-                  aria-label="Move line position up"
-                >
-                  −
-                </button>
-                <button
-                  className="button live-adjustment-button"
-                  disabled={linePosition >= 80}
-                  onClick={() => adjustLinePosition(5)}
-                  title="Move line position down"
-                  aria-label="Move line position down"
-                >
-                  +
-                </button>
-              </div>
-            </div>
+            </>
           ) : null}
 
           <div className="buttons navbar-item">

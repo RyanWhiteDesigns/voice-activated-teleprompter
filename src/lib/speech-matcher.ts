@@ -10,6 +10,8 @@ type MatchToken = {
   index: number
 }
 
+const referenceTokenCache = new WeakMap<TextElement[], MatchToken[]>()
+
 const normalizeText = (value: string) =>
   value
     .toLocaleLowerCase()
@@ -25,6 +27,12 @@ const canonicalWords = (value: string) =>
     .map(element => element.value)
 
 const canonicalReferenceTokens = (elements: TextElement[]) => {
+  const cachedTokens = referenceTokenCache.get(elements)
+
+  if (cachedTokens) {
+    return cachedTokens
+  }
+
   const tokens: MatchToken[] = []
 
   for (let position = 0; position < elements.length; position += 1) {
@@ -57,6 +65,7 @@ const canonicalReferenceTokens = (elements: TextElement[]) => {
     )
   }
 
+  referenceTokenCache.set(elements, tokens)
   return tokens
 }
 

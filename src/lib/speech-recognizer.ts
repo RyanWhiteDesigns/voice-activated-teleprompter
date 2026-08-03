@@ -3,10 +3,28 @@ type SubscriberFunction = (
   interim_transcript: string,
 ) => void
 
+export type SpeechRecognitionPhase =
+  | "starting"
+  | "listening"
+  | "restarting"
+
+type PhaseSubscriberFunction = (phase: SpeechRecognitionPhase) => void
+type ErrorSubscriberFunction = (error: string) => void
+
+const terminalErrors = new Set([
+  "audio-capture",
+  "language-not-supported",
+  "not-allowed",
+  "service-not-allowed",
+])
+
 export default class SpeechRecognizer {
   private recognizer: SpeechRecognition
   private subscribers: SubscriberFunction[] = []
+  private phaseSubscribers: PhaseSubscriberFunction[] = []
+  private errorSubscribers: ErrorSubscriberFunction[] = []
   private shouldListen: Boolean = false
+  private restartTimer: number | null = null
 
   constructor() {
     this.recognizer = new webkitSpeechRecognition()
@@ -14,6 +32,10 @@ export default class SpeechRecognizer {
     this.recognizer.lang = "en-US"
     this.recognizer.continuous = true
     this.recognizer.interimResults = true
+
+    this.recognizer.onstart = () => {
+      this.notifyPhase("listening")
+    }
 
     this.recognizer.onresult = e => {
       let final_transcript = ""
@@ -35,32 +57,70 @@ export default class SpeechRecognizer {
       }
     }
 
+    this.recognizer.onerror = event => {
+      if (this.shouldListen && event.error !== "aborted") {
+        this.errorSubscribers.forEach(subscriber => subscriber(event.error))
+        if (terminalErrors.has(event.error)) {
+          this.shouldListen = false
+          this.clearRestartTimer()
+        }
+      }
+    }
+
     this.recognizer.onend = () => {
       if (this.shouldListen) {
-        this.recognizer.start()
+        this.notifyPhase("restarting")
+        this.clearRestartTimer()
+        this.restartTimer = window.setTimeout(() => {
+          this.restartTimer = null
+          if (this.shouldListen) {
+            this.startRecognizer()
+          }
+        }, 300)
       }
+    }
+  }
+
+  private notifyPhase(phase: SpeechRecognitionPhase): void {
+    this.phaseSubscribers.forEach(subscriber => subscriber(phase))
+  }
+
+  private clearRestartTimer(): void {
+    if (this.restartTimer !== null) {
+      window.clearTimeout(this.restartTimer)
+      this.restartTimer = null
+    }
+  }
+
+  private startRecognizer(): void {
+    try {
+      this.recognizer.start()
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "InvalidStateError") {
+        return
+      }
+
+      const message = error instanceof Error ? error.message : "unknown-error"
+      this.errorSubscribers.forEach(subscriber => subscriber(message))
     }
   }
 
   start(): void {
     this.shouldListen = true
-
-    try {
-      this.recognizer.start()
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "InvalidStateError")) {
-        throw error
-      }
-    }
+    this.clearRestartTimer()
+    this.notifyPhase("starting")
+    this.startRecognizer()
   }
 
   pause(): void {
     this.shouldListen = false
+    this.clearRestartTimer()
     this.recognizer.abort()
   }
 
   stop(): void {
     this.shouldListen = false
+    this.clearRestartTimer()
 
     try {
       this.recognizer.stop()
@@ -73,5 +133,13 @@ export default class SpeechRecognizer {
 
   onresult(subscriber: SubscriberFunction): void {
     this.subscribers.push(subscriber)
+  }
+
+  onphase(subscriber: PhaseSubscriberFunction): void {
+    this.phaseSubscribers.push(subscriber)
+  }
+
+  onerror(subscriber: ErrorSubscriberFunction): void {
+    this.errorSubscribers.push(subscriber)
   }
 }

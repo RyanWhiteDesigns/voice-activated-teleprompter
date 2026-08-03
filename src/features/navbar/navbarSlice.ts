@@ -4,6 +4,15 @@ import { createAppSlice } from "../../app/createAppSlice"
 export interface NavBarSliceState {
   status: "editing" | "started" | "paused" | "stopped"
   mode: "voice" | "outline"
+  speechRecognitionPhase:
+    | "idle"
+    | "starting"
+    | "listening"
+    | "restarting"
+    | "error"
+  speechMatchOutcome: "matched" | "unmatched" | null
+  lastSpeechResultAt: number | null
+  speechRecognitionError: string | null
   horizontallyFlipped: boolean
   verticallyFlipped: boolean
   fontSize: number
@@ -15,6 +24,10 @@ export interface NavBarSliceState {
 const initialState: NavBarSliceState = {
   status: "stopped",
   mode: "voice",
+  speechRecognitionPhase: "idle",
+  speechMatchOutcome: null,
+  lastSpeechResultAt: null,
+  speechRecognitionError: null,
   horizontallyFlipped: false,
   verticallyFlipped: false,
   fontSize: 45,
@@ -48,7 +61,48 @@ export const navbarSlice = createAppSlice({
 
     stop: create.reducer(state => {
       state.status = "stopped"
+      state.speechRecognitionPhase = "idle"
+      state.speechMatchOutcome = null
+      state.lastSpeechResultAt = null
+      state.speechRecognitionError = null
     }),
+
+    setSpeechRecognitionPhase: create.reducer(
+      (
+        state,
+        action: PayloadAction<"starting" | "listening" | "restarting">,
+      ) => {
+        state.speechRecognitionPhase = action.payload
+        if (action.payload === "starting" || action.payload === "restarting") {
+          state.speechMatchOutcome = null
+          state.lastSpeechResultAt = null
+        }
+        if (action.payload === "listening") {
+          state.speechRecognitionError = null
+        }
+      },
+    ),
+
+    reportSpeechRecognitionResult: create.reducer(
+      (
+        state,
+        action: PayloadAction<{ matched: boolean; receivedAt: number }>,
+      ) => {
+        state.speechRecognitionPhase = "listening"
+        state.speechMatchOutcome = action.payload.matched
+          ? "matched"
+          : "unmatched"
+        state.lastSpeechResultAt = action.payload.receivedAt
+        state.speechRecognitionError = null
+      },
+    ),
+
+    setSpeechRecognitionError: create.reducer(
+      (state, action: PayloadAction<string>) => {
+        state.speechRecognitionPhase = "error"
+        state.speechRecognitionError = action.payload
+      },
+    ),
 
     flipHorizontally: create.reducer(state => {
       state.horizontallyFlipped = !state.horizontallyFlipped
@@ -80,6 +134,10 @@ export const navbarSlice = createAppSlice({
   selectors: {
     selectStatus: state => state.status,
     selectMode: state => state.mode,
+    selectSpeechRecognitionPhase: state => state.speechRecognitionPhase,
+    selectSpeechMatchOutcome: state => state.speechMatchOutcome,
+    selectLastSpeechResultAt: state => state.lastSpeechResultAt,
+    selectSpeechRecognitionError: state => state.speechRecognitionError,
     selectFontSize: state => state.fontSize,
     selectMargin: state => state.margin,
     selectHorizontallyFlipped: state => state.horizontallyFlipped,
@@ -95,6 +153,9 @@ export const {
   start,
   pause,
   stop,
+  setSpeechRecognitionPhase,
+  reportSpeechRecognitionResult,
+  setSpeechRecognitionError,
   flipHorizontally,
   flipVertically,
   setFontSize,
@@ -106,6 +167,10 @@ export const {
 export const {
   selectStatus,
   selectMode,
+  selectSpeechRecognitionPhase,
+  selectSpeechMatchOutcome,
+  selectLastSpeechResultAt,
+  selectSpeechRecognitionError,
   selectFontSize,
   selectMargin,
   selectHorizontallyFlipped,

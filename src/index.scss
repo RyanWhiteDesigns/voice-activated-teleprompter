@@ -102,6 +102,50 @@ body {
   gap: 0.75rem;
 }
 
+.recognition-health {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.35rem;
+  color: $grey-dark;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.recognition-health-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: $grey-dark;
+}
+
+.recognition-health.is-following .recognition-health-dot {
+  background: $green;
+}
+
+.recognition-health.is-matching,
+.recognition-health.is-restarting,
+.recognition-health.is-starting {
+  color: rgba($yellow, 0.7);
+}
+
+.recognition-health.is-matching .recognition-health-dot,
+.recognition-health.is-restarting .recognition-health-dot,
+.recognition-health.is-starting .recognition-health-dot {
+  background: rgba($yellow, 0.7);
+}
+
+.recognition-health.is-error {
+  color: $red;
+}
+
+.recognition-health.is-error .recognition-health-dot {
+  background: $red;
+}
+
 .live-adjustment {
   display: flex;
   align-items: center;
