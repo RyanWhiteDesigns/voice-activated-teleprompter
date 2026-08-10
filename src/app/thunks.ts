@@ -13,6 +13,7 @@ import {
 } from "../features/content/contentSlice"
 import SpeechRecognizer from "../lib/speech-recognizer"
 import { computeSpeechRecognitionTokenIndex } from "../lib/speech-matcher"
+import { InterimSpeechAnchor } from "../lib/interim-speech-anchor"
 import { clampBackwardJumpToPreviousSentence } from "../lib/text-navigation"
 
 let speechRecognizer: SpeechRecognizer | null = null
@@ -25,8 +26,12 @@ export const startTeleprompter = (): AppThunk => (dispatch, getState) => {
   }
 
   speechRecognizer = new SpeechRecognizer()
+  const interimSpeechAnchor = new InterimSpeechAnchor()
 
   speechRecognizer.onphase(phase => {
+    if (phase === "starting" || phase === "restarting") {
+      interimSpeechAnchor.reset()
+    }
     dispatch(setSpeechRecognitionPhase(phase))
   })
 
@@ -35,7 +40,11 @@ export const startTeleprompter = (): AppThunk => (dispatch, getState) => {
   })
 
   speechRecognizer.onresult(
-    (final_transcript: string, interim_transcript: string) => {
+    (
+      final_transcript: string,
+      interim_transcript: string,
+      interim_result_index: number | null,
+    ) => {
       if (getState().navbar.status !== "started") {
         return
       }
@@ -70,10 +79,15 @@ export const startTeleprompter = (): AppThunk => (dispatch, getState) => {
       }
 
       if (interim_transcript !== "") {
+        const interimAnchorIndex = interimSpeechAnchor.getAnchor(
+          interim_result_index,
+          finalAnchorIndex,
+          lastInterimTranscriptIndex,
+        )
         const matchedInterimTranscriptIndex = computeSpeechRecognitionTokenIndex(
           interim_transcript,
           textElements,
-          Math.max(finalAnchorIndex, lastInterimTranscriptIndex, 0),
+          interimAnchorIndex,
         )
         if (matchedInterimTranscriptIndex !== null) {
           const interimTranscriptIndex = clampBackwardJumpToPreviousSentence(

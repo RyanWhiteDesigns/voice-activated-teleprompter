@@ -1,6 +1,7 @@
 type SubscriberFunction = (
   final_transcript: string,
   interim_transcript: string,
+  interim_result_index: number | null,
 ) => void
 
 export type SpeechRecognitionPhase =
@@ -40,6 +41,7 @@ export default class SpeechRecognizer {
     this.recognizer.onresult = e => {
       let final_transcript = ""
       let interim_transcript = ""
+      let interim_result_index: number | null = null
 
       for (let i = e.resultIndex; i < e.results.length; ++i) {
         const result = e.results[i]
@@ -48,12 +50,17 @@ export default class SpeechRecognizer {
         if (result.isFinal) {
           final_transcript += transcript
         } else {
+          interim_result_index ??= i
           interim_transcript += transcript
         }
       }
 
       for (let subscriber of this.subscribers) {
-        subscriber(final_transcript, interim_transcript)
+        subscriber(
+          final_transcript,
+          interim_transcript,
+          interim_result_index,
+        )
       }
     }
 
