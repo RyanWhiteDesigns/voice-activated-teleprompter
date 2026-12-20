@@ -1,4 +1,7 @@
-import { parse, match, archived } from "./tracking.mjs";
+// Run from public/v2 with node --input-type=module < tests.txt
+import {readFileSync} from 'node:fs'
+const source = readFileSync('index.html','utf8').split('<script type="module">')[1].split('const $ =')[0]
+const {parse,match,archived}=await import('data:text/javascript,'+encodeURIComponent(source))
 import assert from "node:assert/strict";
 const end = "john was baptizing in the jordan river";
 const s = parse("many words about the temple in jerusalem ".repeat(8) + end);
