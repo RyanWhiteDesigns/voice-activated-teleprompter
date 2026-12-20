@@ -734,7 +734,6 @@ function paint(force = false) {
     if (active) {
       const top =
         active.offsetTop -
-        (el === $("monitor") ? el.offsetTop : 0) -
         (el.clientHeight * prefs.line) / 100;
       if (force || Math.abs(el.scrollTop - top) > 2) el.scrollTop = top;
     }
