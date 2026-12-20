@@ -695,7 +695,7 @@ function save() {
 function queue() {
   if (demoTest) return;
   clearTimeout(saveTimer);
-  $("save").textContent = "Saving…";
+  setLabel($("save"), "Saving…");
   saveTimer = setTimeout(save, 450);
 }
 function button(title, fn) {
@@ -914,6 +914,9 @@ function time(sec) {
     Math.floor(sec / 60) + ":" + String(Math.floor(sec % 60)).padStart(2, "0")
   );
 }
+function setLabel(el, value) {
+  if (el.textContent !== value) el.textContent = value;
+}
 function metrics() {
   const percent = script.count ? Math.floor((cursor * 100) / script.count) : 0;
   const elapsed = time(first === null ? 0 : (performance.now() - first) / 1000);
@@ -921,10 +924,11 @@ function metrics() {
     outline() || !script.count
       ? "—"
       : time(Math.ceil(((script.count - cursor) * 60) / pace));
-  $("elapsed").textContent = elapsed;
-  $("percent").textContent = percent + "%";
-  $("eta").textContent = eta;
-  document.querySelector("progress").value = percent;
+  setLabel($("elapsed"), elapsed);
+  setLabel($("percent"), percent + "%");
+  setLabel($("eta"), eta);
+  const bar = document.querySelector("progress");
+  if (bar.value !== percent) bar.value = percent;
   const chapter = script.chapters.findLastIndex(
     (c) => c.pos <= Math.min(cursor, script.count - 1),
   );
@@ -935,28 +939,32 @@ function metrics() {
     lastChapter = chapter;
   }
   if (!stage) return;
-  stage.querySelector(".hud span").textContent =
-    script.chapters[chapter]?.title || "";
-  stage.querySelector(".hud b").textContent = percent + "%";
-  stage.querySelector(".hud time").textContent = elapsed;
+  setLabel(
+    stage.querySelector(".hud span"),
+    script.chapters[chapter]?.title || "",
+  );
+  setLabel(stage.querySelector(".hud b"), percent + "%");
+  setLabel(stage.querySelector(".hud time"), elapsed);
   stage.querySelector(".rail div").style.height = percent + "%";
 }
 function status(name, detail = "") {
   if (probe && ["Holding", "Following", "Complete"].includes(name)) return;
   phase = name;
-  $("state").textContent = name;
-  $("guide").textContent =
+  setLabel($("state"), name);
+  setLabel(
+    $("guide"),
     detail ||
-    (live
-      ? outline()
-        ? "Space advances • Left goes back"
-        : paused
-          ? "Space resumes listening. Elapsed time keeps running."
-          : "Space pauses voice • Click a word to reposition • F fills the display"
-      : "Play opens a compact window. Drag it to your display and press F for full screen.");
+      (live
+        ? outline()
+          ? "Space advances • Left goes back"
+          : paused
+            ? "Space resumes listening. Elapsed time keeps running."
+            : "Space pauses voice • Click a word to reposition • F fills the display"
+        : "Play opens a compact window. Drag it to your display and press F for full screen."),
+  );
   if (stage) {
     const badge = stage.querySelector(".badge");
-    badge.textContent = name === "Following" ? "●" : name;
+    setLabel(badge, name === "Following" ? "●" : name);
     badge.classList.toggle(
       "warn",
       /Paused|error|Holding|Reconnect|Retry|blocked/i.test(name),
@@ -1037,6 +1045,11 @@ function render(el) {
   const groups = [],
     frag = document.createDocumentFragment();
   for (const part of script.parts) {
+    // Punctuation and whitespace need no per-word element.
+    if (part.pos == null && !part.cue && !part.b && !part.i) {
+      frag.append(part.text);
+      continue;
+    }
     const span = document.createElement("span");
     span.textContent = part.text;
     if (part.pos != null) {
@@ -1052,34 +1065,68 @@ function render(el) {
   el.onclick = (e) => {
     if (e.target.dataset.pos !== undefined) jump(+e.target.dataset.pos);
   };
-  views.push({ el, groups });
+  const view = { el, groups, centers: [], height: 0, top: null };
+  // Only measure a small lookahead after reflow, not on every speech event.
+  if (window.ResizeObserver) {
+    view.observer = new window.ResizeObserver(() => {
+      if (!views.includes(view)) return;
+      view.centers = [];
+      view.top = null;
+      if (live) paint();
+    });
+    view.observer.observe(el);
+  }
+  views.push(view);
 }
 function paint(force = false) {
-  for (const { el, groups } of views) {
+  // Read both layouts before touching styles in either window.
+  for (const view of views) {
+    const { el, groups } = view;
+    const target = Math.min(
+      groups.length - 1,
+      el !== $("monitor") &&
+        !outline() &&
+        first !== null &&
+        !force &&
+        cursor > 0
+        ? scrollIndex(script, cursor, prefs.lead)
+        : cursor,
+    );
+    if (force) {
+      view.centers = [];
+      view.top = null;
+    }
+    if (!groups[target]) continue;
+    if (view.centers[target] === undefined) {
+      view.height = el.clientHeight;
+      for (let j = target; j < Math.min(target + 24, groups.length); j++) {
+        const node = groups[j][0];
+        view.centers[j] = node.offsetTop + (node.offsetHeight || 0) / 2;
+      }
+    }
+    view.nextTop = Math.max(
+      0,
+      view.centers[target] - (view.height * prefs.line) / 100,
+    );
+  }
+  for (const view of views) {
+    const { el, groups } = view;
+    if (
+      view.nextTop !== undefined &&
+      (view.top === null || Math.abs(view.nextTop - view.top) > 2)
+    ) {
+      el.scrollTop = view.nextTop;
+      view.top = view.nextTop;
+    }
     for (
-      let j = Math.max(0, Math.min(seen, cursor));
+      let j = Math.min(seen, cursor);
       j <= Math.max(seen, cursor) && j < groups.length;
       j++
     )
-      for (const node of groups[j])
-        node.className = j < cursor ? "read" : j === cursor ? "here" : "";
-    const target =
-      el !== $("monitor") &&
-      !outline() &&
-      first !== null &&
-      !force &&
-      cursor > 0
-        ? scrollIndex(script, cursor, prefs.lead)
-        : cursor;
-    const active = groups[Math.min(target, script.count - 1)]?.[0];
-    if (active) {
-      // Position the vertical center of the glyph box, including after a resize.
-      const top =
-        active.offsetTop +
-        (active.offsetHeight || 0) / 2 -
-        (el.clientHeight * prefs.line) / 100;
-      if (force || Math.abs(el.scrollTop - top) > 2) el.scrollTop = top;
-    }
+      for (const node of groups[j]) {
+        const name = j < cursor ? "read" : j === cursor ? "here" : "";
+        if (node.className !== name) node.className = name;
+      }
   }
   seen = cursor;
   metrics();
@@ -1219,6 +1266,7 @@ function stop() {
     display.document.removeEventListener?.("fullscreenchange", syncScreen);
     if (display !== window) display.close();
   }
+  for (const view of views) view.observer?.disconnect();
   stage?.remove();
   stage = display = null;
   views = [];
