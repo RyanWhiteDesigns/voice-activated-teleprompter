@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Teleprompter 2</title>
+    <link rel="stylesheet" href="./studio.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+        >
+          <path d="M3 12v8M9 6v20M15 10v12M21 3v26M27 11v10" /></svg
+        >Teleprompter <small>2</small>
+      </div>
+      <div class="row">
+        <button id="library">Library</button><button id="help">Shortcuts</button
+        ><button id="settings">Settings</button>
+      </div>
+    </header>
+    <main>
+      <div id="notice" role="alert" hidden></div>
+      <div class="row toolbar">
+        <input
+          id="title"
+          placeholder="Untitled script"
+          aria-label="Script title"
+        />
+        <button id="new">＋ New</button><button id="paste">Paste script</button>
+        <select id="mode" aria-label="Tracking mode">
+          <option value="voice">Voice</option>
+          <option value="outline">Outline</option>
+        </select>
+        <button id="play" class="primary">▶ &nbsp; Play</button
+        ><button id="pause" hidden>Pause</button
+        ><button id="stop" hidden>Stop</button>
+      </div>
+      <div class="workspace">
+        <section class="panel editor">
+          <div class="bar">
+            <span id="label">Script</span
+            ><span id="save">Saved in this browser</span>
+          </div>
+          <textarea
+            autofocus
+            spellcheck="false"
+            aria-label="Script"
+            id="script"
+            placeholder="Paste your script here…"
+          ></textarea>
+          <div id="monitor" hidden></div>
+          <div class="bar bottom">
+            <span id="count"></span><span id="tip">⌘ Enter to play</span>
+          </div>
+        </section>
+        <aside>
+          <section class="panel">
+            <div class="bar">Prompter <span id="state">Ready</span></div>
+            <div class="stats">
+              <div><strong id="elapsed">0:00</strong>Elapsed</div>
+              <div><strong id="percent">0%</strong>Progress</div>
+              <div><strong id="eta">—</strong>Remaining</div>
+            </div>
+            <progress max="100" value="0"></progress>
+            <div class="row nav">
+              <button id="reset" title="Restart from beginning">
+                ↺ Start over</button
+              ><button id="prev" aria-label="Previous sentence">←</button
+              ><button id="next" aria-label="Next sentence">→</button>
+            </div>
+            <p id="guide">
+              Play opens a compact window. Drag it to your display and press F
+              for full screen.
+            </p>
+          </section>
+          <section class="panel chapters">
+            <div class="bar">Chapters <span id="num"></span></div>
+            <div id="list"></div>
+          </section>
+        </aside>
+      </div>
+      <footer>
+        Stored on this device · Recent scripts move to Archive after 14 days
+        <a
+          href="https://ryanwhitedesigns.github.io/voice-activated-teleprompter/"
+          target="_blank"
+          rel="noopener"
+          >Original teleprompter ↗</a
+        >
+      </footer>
+    </main>
+    <dialog id="prefs">
+      <form method="dialog"><button class="close">Done</button></form>
+      <h2>Settings</h2>
+      <div id="sliders"></div>
+      <label><input type="checkbox" id="flipX" /> Mirror horizontally</label>
+      <label><input type="checkbox" id="flipY" /> Mirror vertically</label>
+      <label
+        ><input type="checkbox" id="hud" /> Show progress, time and
+        chapter</label
+      >
+      <label
+        ><input type="checkbox" id="popup" /> Open a separate display on
+        Play</label
+      >
+      <label
+        >Voice engine
+        <select id="engine">
+          <option value="default">Chrome default</option>
+          <option value="local">Prefer on-device</option>
+        </select></label
+      >
+      <p id="support"></p>
+      <button id="install" hidden>Install English voice pack</button>
+      <label for="vocab">Extra vocabulary, separated by commas</label
+      ><textarea
+        id="vocab"
+        rows="2"
+        placeholder="Melchizedek, Haftarah, Yeshua"
+      ></textarea>
+      <p>
+        Names from the script are suggested automatically where Chrome supports
+        vocabulary hints. Chrome default may process audio online.
+      </p>
+    </dialog>
+    <dialog id="shelf">
+      <form method="dialog"><button class="close">Done</button></form>
+      <h2>Library</h2>
+      <div class="row">
+        <button id="recent">Recent</button><button id="archive">Archive</button>
+      </div>
+      <div id="entries"></div>
+      <p>
+        Opening an archived script restores it to Recent. Clearing site data
+        removes this library. Keep your originals.
+      </p>
+    </dialog>
+    <dialog id="keys">
+      <form method="dialog"><button class="close">Done</button></form>
+      <h2>Shortcuts</h2>
+      <p>With either teleprompter window focused</p>
+      <dl>
+        <dt>⌘ Enter</dt>
+        <dd>Play</dd>
+        <dt>Space</dt>
+        <dd>Pause or resume voice • advance outline</dd>
+        <dt>← / →</dt>
+        <dd>Previous or next sentence</dd>
+        <dt>↑ / ↓</dt>
+        <dd>Previous or next paragraph</dd>
+        <dt>R / Shift R</dt>
+        <dd>Retake sentence or paragraph</dd>
+        <dt>B / Shift B</dt>
+        <dd>Save or return to a bookmark</dd>
+        <dt>F</dt>
+        <dd>Full screen in display window</dd>
+        <dt>Esc</dt>
+        <dd>Exit full screen or stop</dd>
+      </dl>
+      <p>
+        Click any word to resume there. In Outline, put one item per line and
+        use Tab to indent.
+      </p>
+      <button id="demo">Try a sample script</button>
+    </dialog>
+    <script type="module" src="./studio.mjs"></script>
+  </body>
+</html>
