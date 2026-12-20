@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Teleprompter 2</title>
-    <link rel="stylesheet" href="./studio.css" />
+    <link rel="stylesheet" href="./studio.css?retakes=1" />
   </head>
   <body>
     <header>
@@ -76,6 +76,7 @@
               ><button id="prev" aria-label="Previous sentence">←</button
               ><button id="next" aria-label="Next sentence">→</button>
             </div>
+            <button id="log" disabled>Retakes (0)</button>
             <p id="guide">
               Play opens a compact window. Drag it to your display and press F
               for full screen.
@@ -97,10 +98,36 @@
         >
       </footer>
     </main>
+    <dialog id="retakes">
+      <form method="dialog"><button class="close">Done</button></form>
+      <h2>Retakes</h2>
+      <p>
+        Times start at the first match and may differ from OBS. Notes are
+        grouped by take.
+      </p>
+      <textarea
+        id="notes"
+        aria-label="Retake log"
+        readonly
+        rows="10"
+      ></textarea>
+      <div class="row">
+        <button id="copy">Copy log</button
+        ><button id="downloadLog">Download .txt</button>
+      </div>
+    </dialog>
     <dialog id="prefs">
       <form method="dialog"><button class="close">Done</button></form>
       <h2>Settings</h2>
       <div id="sliders"></div>
+      <label
+        ><input type="checkbox" id="voiceMark" />Mark retakes when I say
+        “Editor, cut that”</label
+      >
+      <p>
+        Voice mode only, while listening. Click ⚑ Retake anytime, even while
+        paused.
+      </p>
       <label><input type="checkbox" id="flipX" /> Mirror horizontally</label>
       <label><input type="checkbox" id="flipY" /> Mirror vertically</label>
       <label
@@ -374,6 +401,7 @@ const key = "teleprompter2.",
     margin: 150,
     brightness: 35,
     line: 45,
+    voiceMark: false,
     flipX: false,
     flipY: false,
     hud: true,
@@ -463,10 +491,98 @@ function button(title, fn) {
   el.onclick = fn;
   return el;
 }
+// A retake is an editing note. It never seeks, pauses or starts the clock.
+let runId,
+  markButton,
+  flashTimer,
+  lastMarkAt = -Infinity;
+function refreshMarks() {
+  const n = doc.marks?.length || 0;
+  $("log").textContent = "Retakes (" + n + ")";
+  $("log").disabled = !n;
+}
+function markRetake(source) {
+  if (!live) return;
+  const now = performance.now();
+  if (now - lastMarkAt < 1500) return;
+  lastMarkAt = now;
+  const chapter = script.chapters.findLast((c) => c.pos <= cursor)?.title || "";
+  const snippet = outline()
+    ? doc.text.split("\n").filter((line) => parse(line).count)[
+        Math.min(cursor, script.count - 1)
+      ]
+    : script.display.slice(Math.max(0, cursor - 7), cursor + 5).join(" ");
+  const stamp =
+    first === null ? "Before first match" : time((now - first) / 1000);
+  doc.marks ??= [];
+  doc.marks.push({
+    run: runId,
+    stamp,
+    chapter,
+    snippet,
+    source,
+    at: new Date().toISOString(),
+  });
+  save();
+  refreshMarks();
+  clearTimeout(flashTimer);
+  const b = markButton;
+  b.textContent = "✓ Marked";
+  b.classList.add("marked");
+  flashTimer = setTimeout(() => {
+    b.textContent = "⚑ Retake";
+    b.classList.remove("marked");
+  }, 1250);
+}
+function markLog() {
+  let prior,
+    lines = [
+      doc.title || "Retakes",
+      "Times from first script match. Check the audio gap and repeated line before cutting.",
+    ];
+  for (const note of doc.marks || []) {
+    if (note.run !== prior) {
+      prior = note.run;
+      lines.push("", "Take started " + new Date(prior).toLocaleString());
+    }
+    lines.push(
+      [note.stamp, note.chapter, note.snippet, note.source]
+        .filter(Boolean)
+        .join("  ·  "),
+    );
+  }
+  return lines.join("\n");
+}
+$("log").onclick = () => {
+  $("notes").value = markLog();
+  $("copy").textContent = "Copy log";
+  $("retakes").showModal();
+};
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("notes").value);
+    $("copy").textContent = "Copied";
+  } catch {
+    $("notes").select();
+    $("copy").textContent = "Press ⌘ C";
+  }
+};
+$("downloadLog").onclick = () => {
+  const url = URL.createObjectURL(
+    new Blob([markLog()], { type: "text/plain;charset=utf-8" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Retakes-" + new Date().toISOString().slice(0, 10) + ".txt";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+};
+
 function load(entry) {
   clearTimeout(saveTimer);
   saveTimer = null;
   doc = entry;
+  refreshMarks();
   bookmark = null;
   first = null;
   pace = 145;
@@ -732,9 +848,7 @@ function paint(force = false) {
         node.className = j < cursor ? "read" : j === cursor ? "here" : "";
     const active = groups[Math.min(cursor, script.count - 1)]?.[0];
     if (active) {
-      const top =
-        active.offsetTop -
-        (el.clientHeight * prefs.line) / 100;
+      const top = active.offsetTop - (el.clientHeight * prefs.line) / 100;
       if (force || Math.abs(el.scrollTop - top) > 2) el.scrollTop = top;
     }
   }
@@ -787,6 +901,12 @@ function play() {
   stage.innerHTML =
     '<div class="scroll"></div><div class="badge"></div><div class="hud"><span></span><b></b><time></time></div><div class="rail"><div></div></div><div class="controls"></div>';
   d.body.append(stage);
+  runId = Date.now();
+  lastMarkAt = -Infinity;
+  markButton = button("⚑ Retake", () => markRetake("Click"));
+  markButton.className = "retake";
+  markButton.title = "Mark a retake without moving the script";
+  stage.append(markButton);
   const controls = stage.querySelector(".controls");
   controls.append(button("Full screen", fullscreen), button("Stop", stop));
   stage.onmousemove = () => {
@@ -927,6 +1047,7 @@ function listen() {
       );
   };
   let previous = "",
+    cueCount = 0,
     segment = -1,
     carry = [];
   r.onresult = (e) => {
@@ -940,13 +1061,31 @@ function listen() {
       if (!text) continue;
       if (i !== segment) {
         segment = i;
+        cueCount = 0;
         previous = "";
       }
       if (text !== previous) {
         heard = true;
         previous = text;
-        const incoming = words(text).slice(-14);
-        const next = match(script, carry.concat(incoming).join(" "), cursor);
+        let incoming = words(text);
+        if (prefs.voiceMark) {
+          const combined = carry.slice(-2).concat(incoming).join(" ");
+          const cues = [...combined.matchAll(/\beditor cut that\b/g)];
+          if (cues.length > cueCount) {
+            markRetake("Voice cue");
+            cueCount = cues.length;
+          }
+          if (cues.length) {
+            const tail = combined
+              .slice(cues.at(-1).index + "editor cut that".length)
+              .trim();
+            incoming = words(tail);
+          }
+        }
+        incoming = incoming.slice(-14);
+        const next = incoming.length
+          ? match(script, carry.concat(incoming).join(" "), cursor)
+          : null;
         if (next !== null) {
           const now = performance.now();
           first ??= now;
@@ -1131,6 +1270,8 @@ $("play").onclick = play;
 $("stop").onclick = stop;
 $("pause").onclick = pause;
 $("reset").onclick = () => {
+  runId = Date.now();
+  lastMarkAt = -Infinity;
   first = null;
   pace = 145;
   paceTime = paceWords = 0;

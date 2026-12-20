@@ -418,3 +418,40 @@ button:focus-visible {
     max-height: 175px;
   }
 }
+#log {
+  margin: 0 18px 6px;
+  width: calc(100% - 36px);
+}
+#notes {
+  display: block;
+  width: 100%;
+  background: #11151a;
+  padding: 12px;
+  margin: 14px 0;
+  border-radius: 7px;
+  font: 14px/1.55 system-ui;
+  resize: vertical;
+}
+.retake {
+  position: absolute;
+  right: 10px;
+  bottom: 16%;
+  background: #111519e8;
+  color: #abb5bd;
+  font: 600 13px system-ui;
+  padding: 10px 9px;
+  border: 1px solid #424b52;
+  touch-action: manipulation;
+}
+.retake:hover,
+.retake.marked {
+  background: #193e35;
+  color: var(--mint);
+  border-color: var(--mint);
+}
+@media (max-width: 480px) {
+  .retake {
+    font-size: 11px;
+    padding: 8px 5px;
+  }
+}
