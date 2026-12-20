@@ -33,7 +33,7 @@ assert.deepEqual(t.sentences, [0, 2]);
 assert.equal(parse("one line\n\tsecond line", true).count, 2);
 assert.equal(archived({ updated: 0 }, 14 * 86400000), true);
 assert.equal(archived({ updated: 0 }, 14 * 86400000 - 1), false);
-console.log("Tracking checks passed");
+
 const sample = parse(
   "why would people travel all the way to the jordan river for forgiveness there was already a temple in jerusalem so what was john doing out in the wilderness to answer that question we need to go back to isaiah",
 );
@@ -46,3 +46,36 @@ assert.equal(
   match(parse("first section. " + end + " and then " + end), end, 0),
   9,
 );
+const title = "God in the Hands of Angry Sinners";
+const passage = parse(
+  title +
+    "\n\nIn 1741 Jonathan Edwards preached a sermon called Sinners in the Hands of an Angry God.",
+);
+for (let i = 1; i <= 7; i++)
+  assert.equal(match(passage, passage.display.slice(0, i).join(" "), i - 1), i);
+for (const phrase of [
+  title,
+  "God in the Hands",
+  "God in the Hands of",
+  "God in the Hands of Angry",
+  "in the hands of",
+  "in the hands of an angry God",
+  "hands of angry sinners",
+]) {
+  assert.equal(match(passage, phrase, 7), null, phrase);
+}
+for (let i = 8; i <= passage.count; i++)
+  assert.equal(match(passage, passage.display.slice(7, i).join(" "), i - 1), i);
+assert.equal(
+  match(
+    passage,
+    "In seventeen forty one Jonathan Edwards preached a sermon",
+    7,
+  ),
+  14,
+);
+
+assert.equal(match(passage, "God in the Hands of Angry Sinners in", 7), 8);
+assert.equal(match(passage, "God in the Hands of Angry Sinners in 1741", 7), 9);
+assert.equal(match(passage, "in the hands of an angry God", 15), passage.count);
+console.log("Tracking, repeated titles and recovery passed");

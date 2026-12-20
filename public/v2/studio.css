@@ -455,3 +455,59 @@ button:focus-visible {
     padding: 8px 5px;
   }
 }
+.stage:fullscreen,
+.stage::backdrop {
+  background: #000;
+}
+.stage:fullscreen {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#livePosition,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 13px system-ui;
+}
+#livePosition {
+  margin: 6px 18px;
+}
+#livePosition span {
+  margin-right: auto;
+}
+#livePosition output,
+.lineValue {
+  text-align: center;
+  width: 36px;
+}
+#livePosition button,
+.controls button {
+  padding: 7px 10px;
+}
+.controls {
+  padding: 3px;
+  background: #000d;
+  border-radius: 10px;
+}
+.controls:focus-within:not(:hover):not(.show) {
+  opacity: 0;
+}
+aside > .panel:first-child {
+  flex-shrink: 0;
+}
+@media (max-height: 760px) {
+  .workspace {
+    height: auto;
+  }
+  .editor {
+    height: 70vh;
+  }
+  .chapters {
+    max-height: 230px;
+    flex: auto;
+  }
+}

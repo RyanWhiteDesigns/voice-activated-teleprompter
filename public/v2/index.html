@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Teleprompter 2</title>
-    <link rel="stylesheet" href="./studio.css?retakes=1" />
+    <link rel="stylesheet" href="./studio.css?camera=2" />
   </head>
   <body>
     <header>
@@ -77,6 +77,12 @@
               ><button id="next" aria-label="Next sentence">→</button>
             </div>
             <button id="log" disabled>Retakes (0)</button>
+            <div id="livePosition" hidden>
+              <span>Reading position</span
+              ><button id="lineUp" title="Raise reading line">↑</button
+              ><output id="positionValue">45%</output
+              ><button id="lineDown" title="Lower reading line">↓</button>
+            </div>
             <p id="guide">
               Play opens a compact window. Drag it to your display and press F
               for full screen.
@@ -341,12 +347,13 @@ export function match(script, heard, cursor) {
   }
   for (let k = lo; k < Math.min(lo + 5, t.length); k++)
     if (near(t[k].w, last)) candidates.add(k);
+  let recentHits = 0;
   let best = null,
     runner = null;
   for (const end of candidates) {
     const next = t[end].pos + 1,
       delta = next - cursor;
-    if (delta < 0 || delta > 230) continue;
+    if (delta < -18 || delta > 230) continue;
     let x = a.length - 1,
       y = end,
       hits = 0,
@@ -369,24 +376,35 @@ export function match(script, heard, cursor) {
       } else break;
       errors++;
     }
+    // Revisions to an interim result often end in words already read.
+    // Keep those candidates as evidence against jumping, never as a seek.
+    if (delta <= 0) {
+      recentHits = Math.max(recentHits, hits);
+      continue;
+    }
     const gap = Math.max(0, delta - hits);
-    const need = gap === 0 ? 1 : gap <= 2 ? 2 : gap <= 12 ? 3 : 5;
-    if (hits < need || (gap > 12 && distinct.size < 4)) continue;
+    const need = gap === 0 ? 1 : gap <= 2 ? 2 : gap <= 5 ? 3 : 5;
+    if (hits < need || (gap > 5 && distinct.size < 4)) continue;
+    if (gap > 5) {
+      // A distant match must add information beyond a recently spoken phrase.
+      const recent = new Set(
+        t.slice(Math.max(0, lo - 18), lo).map((token) => token.w),
+      );
+      const fresh = [...distinct].filter((w) => !recent.has(w));
+      if (fresh.length < 2) continue;
+    }
     // Single-word updates must be fresh, not a previously consumed interim result.
     if (hits === 1 && a.length > 1 && last.length < 4 && errors && delta > 1)
       continue;
-    const score =
-      hits +
-      (delta === 0 && hits > 1 ? 0.3 : 0) -
-      Math.min(gap, 10) * 0.18 -
-      errors * 0.35;
+    const score = hits - Math.min(gap, 10) * 0.18 - errors * 0.35;
     const item = { next, score, hits, gap };
     if (!best || score > best.score) {
       runner = best;
       best = item;
     } else if (!runner || score > runner.score) runner = item;
   }
-  if (best?.gap > 12 && runner && best.score - runner.score < 0.5) return null;
+  if (best && best.gap > 0 && recentHits >= best.hits) return null;
+  if (best?.gap > 5 && runner && best.score - runner.score < 0.5) return null;
   return best?.next > cursor ? best.next : null;
 }
 export function archived(entry, now = Date.now()) {
@@ -401,6 +419,7 @@ const key = "teleprompter2.",
     margin: 150,
     brightness: 35,
     line: 45,
+    spacing: 130,
     voiceMark: false,
     flipX: false,
     flipY: false,
@@ -753,7 +772,8 @@ for (const [id, title, min, max] of [
   ["size", "Font size", 18, 120],
   ["margin", "Side margin", 0, 350],
   ["brightness", "Brightness", 15, 100],
-  ["line", "Reading line", 10, 85],
+  ["line", "Reading position", 10, 85],
+  ["spacing", "Line spacing", 100, 200],
 ]) {
   const label = document.createElement("label");
   label.innerHTML =
@@ -848,7 +868,11 @@ function paint(force = false) {
         node.className = j < cursor ? "read" : j === cursor ? "here" : "";
     const active = groups[Math.min(cursor, script.count - 1)]?.[0];
     if (active) {
-      const top = active.offsetTop - (el.clientHeight * prefs.line) / 100;
+      // Position the vertical center of the glyph box, including after a resize.
+      const top =
+        active.offsetTop +
+        (active.offsetHeight || 0) / 2 -
+        (el.clientHeight * prefs.line) / 100;
       if (force || Math.abs(el.scrollTop - top) > 2) el.scrollTop = top;
     }
   }
@@ -861,18 +885,36 @@ function layout() {
   stage.style.transform =
     "scale(" + (prefs.flipX ? -1 : 1) + "," + (prefs.flipY ? -1 : 1) + ")";
   el.style.fontSize = prefs.size + "px";
+  el.style.lineHeight = String(prefs.spacing / 100);
+  stage.querySelector(".lineValue").textContent = prefs.line + "%";
+  $("positionValue").textContent = prefs.line + "%";
   el.style.padding = prefs.line + "vh min(" + prefs.margin + "px, 22vw) 100vh";
   el.style.color = "hsl(0 0% " + prefs.brightness + "%)";
   stage.querySelector(".rail").hidden = stage.querySelector(".hud").hidden =
     !prefs.hud;
   paint(true);
 }
+function adjustLine(delta) {
+  const slider = $("line");
+  slider.value = Math.min(85, Math.max(10, prefs.line + delta));
+  slider.oninput();
+}
+$("lineUp").onclick = () => adjustLine(-2);
+$("lineDown").onclick = () => adjustLine(2);
+function syncScreen() {
+  if (!stage) return;
+  const full = !!stage.ownerDocument.fullscreenElement;
+  stage.querySelector(".fullToggle").textContent = full
+    ? "Exit full screen"
+    : "Full screen";
+  layout();
+}
 function fullscreen() {
   if (!stage) return;
   const d = stage.ownerDocument;
   const result = d.fullscreenElement
     ? d.exitFullscreen()
-    : stage.requestFullscreen();
+    : stage.requestFullscreen({ navigationUI: "hide" });
   result.catch(() => warn("Use the full screen button in the display window."));
 }
 function play() {
@@ -889,6 +931,9 @@ function play() {
   const d = display.document;
   if (display !== window) {
     d.title = "Prompter • F for full screen";
+    d.documentElement.style.cssText =
+      "background:black;color-scheme:dark;overflow:hidden";
+    d.body.style.cssText = "margin:0;background:black;overflow:hidden";
     const css = d.createElement("link");
     css.rel = "stylesheet";
     css.href = document.querySelector("link[rel=stylesheet]").href;
@@ -908,7 +953,19 @@ function play() {
   markButton.title = "Mark a retake without moving the script";
   stage.append(markButton);
   const controls = stage.querySelector(".controls");
-  controls.append(button("Full screen", fullscreen), button("Stop", stop));
+  const full = button("Full screen", fullscreen);
+  full.className = "fullToggle";
+  const up = button("↑", () => adjustLine(-2)),
+    down = button("↓", () => adjustLine(2));
+  up.title = "Raise reading line";
+  down.title = "Lower reading line";
+  const value = d.createElement("span");
+  value.className = "lineValue";
+  controls.append(up, value, down, full, button("Stop", stop));
+  d.addEventListener?.("fullscreenchange", syncScreen);
+  stage.ondblclick = (e) => {
+    if (!e.target.closest("button,[data-pos]")) fullscreen();
+  };
   stage.onmousemove = () => {
     controls.classList.add("show");
     clearTimeout(until);
@@ -935,7 +992,7 @@ function play() {
 function toggle() {
   for (const id of ["new", "paste", "mode", "play", "script", "library"])
     $(id).hidden = live;
-  for (const id of ["stop", "monitor"]) $(id).hidden = !live;
+  for (const id of ["stop", "monitor", "livePosition"]) $(id).hidden = !live;
   for (const id of ["engine", "popup", "vocab", "demo", "title"])
     $(id).disabled = live;
   $("pause").hidden = !live || outline();
@@ -950,6 +1007,7 @@ function stop() {
   save();
   if (display && !display.closed) {
     display.removeEventListener("resize", layout);
+    display.document.removeEventListener?.("fullscreenchange", syncScreen);
     if (display !== window) display.close();
   }
   stage?.remove();
@@ -1065,9 +1123,19 @@ function listen() {
         previous = "";
       }
       if (text !== previous) {
+        // A truncated hypothesis is a revision, not newly spoken words.
+        const currentWords = words(text);
+        const priorWords = words(previous);
+        if (
+          currentWords.length < priorWords.length &&
+          currentWords.every((w, j) => priorWords[j] === w)
+        ) {
+          if (result.isFinal) carry = carry.concat(currentWords).slice(-8);
+          continue;
+        }
         heard = true;
         previous = text;
-        let incoming = words(text);
+        let incoming = currentWords;
         if (prefs.voiceMark) {
           const combined = carry.slice(-2).concat(incoming).join(" ");
           const cues = [...combined.matchAll(/\beditor cut that\b/g)];
