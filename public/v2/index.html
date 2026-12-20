@@ -22,7 +22,9 @@
         >Teleprompter <small>2</small>
       </div>
       <div class="row">
-        <button id="library">Library</button><button id="help">Shortcuts</button
+        <button id="diagnostics">Timing</button
+        ><button id="library">Library</button
+        ><button id="help">Shortcuts</button
         ><button id="settings">Settings</button>
       </div>
     </header>
@@ -104,6 +106,27 @@
         >
       </footer>
     </main>
+    <dialog id="timing">
+      <form method="dialog"><button class="close">Done</button></form>
+      <h2>Tracking timing</h2>
+      <p>
+        While reading in Voice mode, press <b>L</b> as you finish a sentence.
+        Stay silent for four seconds. This checks for late updates without
+        pausing the microphone. Stop and open Timing for the report.
+      </p>
+      <pre
+        style="font: 14px/1.75 system-ui; white-space: pre-wrap"
+        id="timingReport"
+      ></pre>
+      <p>
+        Event gaps include natural pauses. Frame timing measures when the
+        browser can draw, not when the pixels appear. Only the latest voice
+        report is saved locally.
+      </p>
+      <a href="?test=display" target="_blank" rel="noopener"
+        >Test display without microphone ↗</a
+      >
+    </dialog>
     <dialog id="retakes">
       <form method="dialog"><button class="close">Done</button></form>
       <h2>Retakes</h2>
@@ -487,6 +510,11 @@ function read(k, f) {
   }
 }
 function write(k, v) {
+  if (
+    typeof window !== "undefined" &&
+    window.location?.search === "?test=display"
+  )
+    return true;
   try {
     localStorage.setItem(key + k, JSON.stringify(v));
     return true;
@@ -537,7 +565,125 @@ let script,
   phase = "Ready",
   lastChapter;
 const outline = () => doc.mode === "outline";
+// Timing samples contain counts and durations only. No audio or recognized text.
+const demoTest = window.location?.search === "?test=display";
+let stats, probe, probeTimer;
+function resetStats(engine) {
+  stats = {
+    engine,
+    events: 0,
+    moves: 0,
+    holds: 0,
+    restarts: 0,
+    match: [],
+    draw: [],
+    frame: [],
+    gap: [],
+    last: null,
+    tests: [],
+  };
+}
+function sample(a, n) {
+  if (a.length >= 2048) a.splice(0, 256);
+  a.push(n);
+}
+function summary(a) {
+  if (!a.length) return "—";
+  const sorted = [...a].sort((x, y) => x - y);
+  return (
+    sorted[Math.ceil(0.95 * a.length) - 1].toFixed(1) +
+    " / " +
+    sorted.at(-1).toFixed(1) +
+    " ms"
+  );
+}
+function report() {
+  if (!stats) return read("timing", "No voice session measured yet.");
+  return [
+    stats.engine +
+      " · " +
+      stats.events +
+      " updates · " +
+      stats.moves +
+      " advances",
+    stats.holds + " unmatched updates · " + stats.restarts + " reconnects",
+    "95th percentile / longest",
+    "Between speech events (includes silence)   " + summary(stats.gap),
+    "Speech matching   " + summary(stats.match),
+    "Display updates   " + summary(stats.draw),
+    "Event to next display frame callback   " + summary(stats.frame),
+    ...stats.tests,
+  ].join("\n");
+}
+function openTiming() {
+  $("timingReport").textContent = report();
+  $("timing").showModal();
+}
+$("diagnostics").onclick = openTiming;
+function checkLag() {
+  if (!stats || paused || outline() || demoTest || probe) return;
+  probe = { at: performance.now(), advance: 0, delay: 0, events: 0 };
+  status("Checking", "Stay silent for four seconds. Tracking stays on.");
+  probeTimer = setTimeout(() => finishProbe(true), 4000);
+}
+function finishProbe(complete = false) {
+  if (!probe) return;
+  clearTimeout(probeTimer);
+  const p = probe;
+  probe = null;
+  const message =
+    (complete ? "After L" : "Incomplete check") +
+    " • " +
+    p.events +
+    " updates • " +
+    p.advance +
+    " script words advanced • " +
+    (p.advance
+      ? "last advance at +" + Math.round(p.delay) + " ms"
+      : "no catch-up");
+  stats.tests.push(message);
+  if (!demoTest) write("timing", report());
+  if (live && complete) status("Listening", message);
+}
+function benchmark() {
+  // Feed the same result handler used by the microphone in a separate test tab.
+  const line =
+    "when the people came to the river they brought their questions with them and the answer began with a story about the world they knew ";
+  load({
+    ...fresh(),
+    title: "Display check • 4,500 words",
+    text: line.repeat(180),
+  });
+  document.querySelector("main").hidden = false;
+  prefs.popup = true;
+  prefs.voiceMark = false;
+  play();
+  const run = stats;
+  let n = 0;
+  function tick() {
+    if (!live || stats !== run || !display || display.closed) return;
+    if (n === 240) {
+      stats.tests.push(
+        "Reached word " +
+          cursor +
+          " of 240 · " +
+          (display === window ? "one window" : "two windows"),
+      );
+      stop();
+      openTiming();
+      return;
+    }
+    n++;
+    const result = [{ transcript: script.display.slice(0, n).join(" ") }];
+    result.isFinal = n === 240;
+    rec.onresult({ resultIndex: 0, results: [result] });
+    display.requestAnimationFrame(tick);
+  }
+  display.requestAnimationFrame(tick);
+}
+
 function save() {
+  if (demoTest) return;
   clearTimeout(saveTimer);
   saveTimer = null;
   if (!doc.text.trim() && !doc.title.trim()) return;
@@ -547,6 +693,7 @@ function save() {
     $("save").textContent = "Saved in this browser";
 }
 function queue() {
+  if (demoTest) return;
   clearTimeout(saveTimer);
   $("save").textContent = "Saving…";
   saveTimer = setTimeout(save, 450);
@@ -795,6 +942,7 @@ function metrics() {
   stage.querySelector(".rail div").style.height = percent + "%";
 }
 function status(name, detail = "") {
+  if (probe && ["Holding", "Following", "Complete"].includes(name)) return;
   phase = name;
   $("state").textContent = name;
   $("guide").textContent =
@@ -1030,6 +1178,7 @@ function play() {
   };
   stage.onmousemove();
   display.addEventListener("resize", layout);
+  resetStats(demoTest ? "Synthetic display test" : "Voice");
   live = true;
   paused = false;
   first = null;
@@ -1059,7 +1208,10 @@ function toggle() {
 }
 function stop() {
   if (!live) return;
+  finishProbe();
+  if (!outline() && !demoTest && stats?.events) write("timing", report());
   live = false;
+  if (demoTest) document.querySelector("main").hidden = true;
   cancel();
   save();
   if (display && !display.closed) {
@@ -1091,6 +1243,8 @@ let rec = null,
   withoutHints = false,
   browserFallback = false;
 function cancel() {
+  finishProbe();
+  if (stats) stats.last = null;
   clearTimeout(retry);
   const old = rec;
   rec = null;
@@ -1115,11 +1269,11 @@ function begin() {
 }
 function listen() {
   if (!live || paused || outline()) return;
-  if (!S) {
+  if (!S && !demoTest) {
     halt("Voice recognition unavailable. Open in Chrome.");
     return;
   }
-  const r = (rec = new S());
+  const r = (rec = demoTest ? { start() {}, abort() {} } : new S());
   r.lang = "en-US";
   r.interimResults = true;
   r.continuous = true;
@@ -1128,6 +1282,7 @@ function listen() {
     prefs.engine === "local" &&
     !browserFallback &&
     "processLocally" in r;
+  if (!demoTest) stats.engine = device ? "On-device" : "Chrome default";
   if (device) r.processLocally = true;
   if (!withoutHints && "phrases" in r && window.SpeechRecognitionPhrase) {
     try {
@@ -1168,6 +1323,12 @@ function listen() {
     carry = [];
   r.onresult = (e) => {
     if (r !== rec || !live || paused) return;
+    const startAt = performance.now(),
+      from = cursor,
+      session = stats;
+    session.events++;
+    if (session.last !== null) sample(session.gap, startAt - session.last);
+    session.last = startAt;
     failures = 0;
     let moved = false,
       heard = false;
@@ -1233,7 +1394,17 @@ function listen() {
       }
       if (result.isFinal) carry = carry.concat(previousWords).slice(-8);
     }
+    const matchedAt = performance.now();
+    sample(session.match, matchedAt - startAt);
+    if (probe) {
+      probe.events++;
+      if (moved) {
+        probe.advance += cursor - from;
+        probe.delay = matchedAt - probe.at;
+      }
+    }
     if (moved) {
+      session.moves++;
       paint();
       queue();
       status(cursor === script.count ? "Complete" : "Following");
@@ -1242,6 +1413,14 @@ function listen() {
         "Holding",
         "Listening for your return. Click a word or use arrows to reposition.",
       );
+    if (heard && !moved) session.holds++;
+    if (moved) {
+      sample(session.draw, performance.now() - matchedAt);
+      if (display && !display.closed)
+        display.requestAnimationFrame?.(() =>
+          sample(session.frame, performance.now() - startAt),
+        );
+    }
   };
   function recover(error) {
     if (rec !== r) return;
@@ -1275,6 +1454,7 @@ function listen() {
       );
       return;
     }
+    stats.restarts++;
     status("Reconnecting");
     retry = setTimeout(
       listen,
@@ -1290,6 +1470,7 @@ function listen() {
   }
 }
 function pause() {
+  if (demoTest) return;
   if (!live || outline()) return;
   paused = !paused;
   $("pause").textContent = paused ? "Resume" : "Pause";
@@ -1302,6 +1483,7 @@ function pause() {
   }
 }
 function jump(pos) {
+  if (demoTest) return;
   if (!script.count) return;
   cursor = Math.min(Math.max(0, pos), script.count - 1);
   paint(true);
@@ -1346,6 +1528,14 @@ function keys(e) {
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
+  if (demoTest) {
+    if (key === "escape") stop();
+    return;
+  }
+  if (key === "l" && !e.repeat) {
+    checkLag();
+    return;
+  }
   if (
     ![
       " ",
@@ -1407,7 +1597,16 @@ $("reset").onclick = () => {
 };
 $("prev").onclick = () => move(script.sentences, -1);
 $("next").onclick = () => move(script.sentences, 1);
-load(doc);
+if (demoTest) {
+  document.querySelector("header").hidden = true;
+  document.querySelector("main").inert = true;
+  document.querySelector("main").hidden = true;
+  const launch = button("Run display test", () => {
+    if (!live) benchmark();
+  });
+  launch.style.margin = "3rem";
+  document.body.append(launch);
+} else load(doc);
 </script>
   </body>
 </html>
