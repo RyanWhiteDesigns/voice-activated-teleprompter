@@ -213,6 +213,8 @@ const tens = "x x twenty thirty forty fifty sixty seventy eighty ninety".split(
   " ",
 );
 function number(n) {
+  if (n >= 1100 && n < 2000 && n % 100 >= 10)
+    return number(Math.floor(n / 100)) + " " + number(n % 100);
   if (n < 20) return small[n];
   if (n < 100)
     return tens[Math.floor(n / 10)] + (n % 10 ? " " + small[n % 10] : "");
@@ -251,7 +253,7 @@ export function words(s) {
       .replace(/'ve\b/g, " have")
       .replace(/\bi'm\b/g, "i am")
       .replace(/'/g, "")
-      .replace(/\b\d{1,3}\b/g, (n) => number(+n))
+      .replace(/\b\d{1,4}\b/g, (n) => number(+n))
       .match(/[\p{L}\d]+/gu) || []
   ).map((w) => (Object.hasOwn(names, w) ? names[w] : w));
 }
@@ -317,6 +319,7 @@ export function parse(raw, outline = false) {
     index,
     chapters: chapters.filter((x) => x.pos < count),
     sentences,
+    breaks: new Set(sentences),
     paragraphs,
     display,
     count,
@@ -333,11 +336,11 @@ function near(a, b) {
   return a.slice(j + Number(a.length === b.length)) === b.slice(j + 1);
 }
 export function match(script, heard, cursor) {
-  const a = words(heard).slice(-14),
+  const a = (Array.isArray(heard) ? heard : words(heard)).slice(-14),
     { tokens: t, index } = script,
     last = a.at(-1);
   if (!last) return null;
-  const candidates = new Set(index.get(last) || []);
+
   let lo = 0,
     hi = t.length;
   while (lo < hi) {
@@ -345,6 +348,39 @@ export function match(script, heard, cursor) {
     if (t[mid].pos < cursor) lo = mid + 1;
     else hi = mid;
   }
+  // Prefer a continuous run from the next unread word. Chrome may still be
+  // revising the last token. Credit only the completed portion of that run.
+  for (let trim = 0; trim <= 1; trim++) {
+    const stop = a.length - trim;
+    for (
+      let start = Math.max(0, stop - (t.length - lo));
+      start < stop;
+      start++
+    ) {
+      if (t[lo]?.w !== a[start]) continue;
+      let k = lo,
+        j = start;
+      while (j < stop && t[k]?.w === a[j]) {
+        j++;
+        k++;
+      }
+      if (j !== stop || t[k]?.pos === t[k - 1].pos) continue;
+      if (trim) {
+        const partial = last.length >= 2 && t[k]?.w.startsWith(last);
+        if (!partial && stop - start < 2) continue;
+      }
+      // Let the context scorer disambiguate a current word repeated later.
+      if (
+        stop - start === 1 &&
+        start > 0 &&
+        !trim &&
+        t[lo - 1]?.w !== a[start - 1]
+      )
+        continue;
+      return t[k - 1].pos + 1;
+    }
+  }
+  const candidates = new Set(index.get(last) || []);
   for (let k = lo; k < Math.min(lo + 5, t.length); k++)
     if (near(t[k].w, last)) candidates.add(k);
   let recentHits = 0;
@@ -353,7 +389,7 @@ export function match(script, heard, cursor) {
   for (const end of candidates) {
     const next = t[end].pos + 1,
       delta = next - cursor;
-    if (delta < -18 || delta > 230) continue;
+    if (delta < -18 || delta > 230 || t[end + 1]?.pos === t[end].pos) continue;
     let x = a.length - 1,
       y = end,
       hits = 0,
@@ -411,6 +447,16 @@ export function archived(entry, now = Date.now()) {
   return now - entry.updated >= 14 * 86400000;
 }
 
+// Visual lead only. Never advance progress, chapter, or a manual seek.
+export function scrollIndex(script, cursor, lead) {
+  let target = cursor;
+  for (let i = 0; i < lead && target + 1 < script.count; i++) {
+    if (script.breaks.has(target + 1)) break;
+    target++;
+  }
+  return target;
+}
+
 const $ = (id) => document.getElementById(id),
   S = window.SpeechRecognition || window.webkitSpeechRecognition;
 const key = "teleprompter2.",
@@ -420,6 +466,7 @@ const key = "teleprompter2.",
     brightness: 35,
     line: 45,
     spacing: 130,
+    lead: 1,
     voiceMark: false,
     flipX: false,
     flipY: false,
@@ -774,6 +821,7 @@ for (const [id, title, min, max] of [
   ["brightness", "Brightness", 15, 100],
   ["line", "Reading position", 10, 85],
   ["spacing", "Line spacing", 100, 200],
+  ["lead", "Scroll lead (words)", 0, 3],
 ]) {
   const label = document.createElement("label");
   label.innerHTML =
@@ -794,7 +842,8 @@ for (const id of Object.keys(defaults)) {
   function output() {
     if (el.type === "range")
       el.nextElementSibling.textContent =
-        el.value + (["size", "margin"].includes(id) ? "px" : "%");
+        el.value +
+        (id === "lead" ? "" : ["size", "margin"].includes(id) ? "px" : "%");
   }
   output();
   el.oninput = () => {
@@ -866,7 +915,15 @@ function paint(force = false) {
     )
       for (const node of groups[j])
         node.className = j < cursor ? "read" : j === cursor ? "here" : "";
-    const active = groups[Math.min(cursor, script.count - 1)]?.[0];
+    const target =
+      el !== $("monitor") &&
+      !outline() &&
+      first !== null &&
+      !force &&
+      cursor > 0
+        ? scrollIndex(script, cursor, prefs.lead)
+        : cursor;
+    const active = groups[Math.min(target, script.count - 1)]?.[0];
     if (active) {
       // Position the vertical center of the glyph box, including after a resize.
       const top =
@@ -982,8 +1039,8 @@ function play() {
   if (cursor >= script.count) cursor = 0;
   toggle();
   seen = 0;
-  render($("monitor"));
   render(stage.querySelector(".scroll"));
+  render($("monitor"));
   layout();
   save();
   if (outline()) status("Outline");
@@ -1105,6 +1162,7 @@ function listen() {
       );
   };
   let previous = "",
+    previousWords = [],
     cueCount = 0,
     segment = -1,
     carry = [];
@@ -1121,11 +1179,12 @@ function listen() {
         segment = i;
         cueCount = 0;
         previous = "";
+        previousWords = [];
       }
       if (text !== previous) {
         // A truncated hypothesis is a revision, not newly spoken words.
         const currentWords = words(text);
-        const priorWords = words(previous);
+        const priorWords = previousWords;
         if (
           currentWords.length < priorWords.length &&
           currentWords.every((w, j) => priorWords[j] === w)
@@ -1135,6 +1194,7 @@ function listen() {
         }
         heard = true;
         previous = text;
+        previousWords = currentWords;
         let incoming = currentWords;
         if (prefs.voiceMark) {
           const combined = carry.slice(-2).concat(incoming).join(" ");
@@ -1152,7 +1212,7 @@ function listen() {
         }
         incoming = incoming.slice(-14);
         const next = incoming.length
-          ? match(script, carry.concat(incoming).join(" "), cursor)
+          ? match(script, carry.concat(incoming), cursor)
           : null;
         if (next !== null) {
           const now = performance.now();
@@ -1171,7 +1231,7 @@ function listen() {
           moved = true;
         }
       }
-      if (result.isFinal) carry = carry.concat(words(text)).slice(-8);
+      if (result.isFinal) carry = carry.concat(previousWords).slice(-8);
     }
     if (moved) {
       paint();
